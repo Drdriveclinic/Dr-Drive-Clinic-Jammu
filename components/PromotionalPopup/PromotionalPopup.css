@@ -1,0 +1,1140 @@
+/* ==========================================================================
+   THE DRIVE CLINIC — PREMIUM AUTOMOTIVE PROMOTIONAL POPUP
+   Brand Identity Palette:
+   - Background:           #050505
+   - Secondary Background: #111111
+   - Primary Red:          #F20D18
+   - Deep Red:             #A80008
+   - White:                #FFFFFF
+   - Secondary Text:       #C8C8C8
+   - Metallic Silver:      #C5C5C5
+   ========================================================================== */
+
+:root {
+  --tdc-promo-bg: #050505;
+  --tdc-promo-bg-2: #111111;
+  --tdc-promo-red: #F20D18;
+  --tdc-promo-red-deep: #A80008;
+  --tdc-promo-white: #FFFFFF;
+  --tdc-promo-text-2: #C8C8C8;
+  --tdc-promo-silver: #C5C5C5;
+  --tdc-promo-font-display: 'Bebas Neue', 'Impact', 'Arial Narrow', sans-serif;
+  --tdc-promo-font-body: 'Space Grotesk', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+html.tdc-promo-modal-open {
+  overflow: hidden !important;
+}
+
+/* Backdrop Overlay */
+.tdc-promo-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 99999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: rgba(3, 3, 5, 0.84);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.34s cubic-bezier(0.22, 1, 0.36, 1),
+              visibility 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.tdc-promo-overlay.is-visible {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* Main Campaign Modal Container (Desktop: 900-1050px, Max-Height: 85vh, Radius: 14-20px) */
+.tdc-promo-modal {
+  position: relative;
+  width: 100%;
+  max-width: 1020px;
+  max-height: 85vh;
+  background: var(--tdc-promo-bg);
+  color: var(--tdc-promo-white);
+  font-family: var(--tdc-promo-font-body);
+  border-radius: 18px;
+  border: 1.5px solid rgba(242, 13, 24, 0.62);
+  box-shadow:
+    0 28px 80px rgba(0, 0, 0, 0.92),
+    0 0 42px rgba(242, 13, 24, 0.24),
+    inset 0 0 24px rgba(242, 13, 24, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transform: scale(0.94) translateY(16px);
+  opacity: 0;
+  transition:
+    transform 0.38s cubic-bezier(0.16, 1, 0.3, 1),
+    opacity 0.34s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.tdc-promo-modal.is-visible {
+  transform: scale(1) translateY(0);
+  opacity: 1;
+}
+
+/* Ambient Red Neon Edge Glow & Top Laser Line */
+.tdc-promo-ambient-glow {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 14% 0%, rgba(242, 13, 24, 0.22) 0%, transparent 45%),
+    radial-gradient(circle at 88% 45%, rgba(168, 0, 8, 0.18) 0%, transparent 50%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.025) 0%, transparent 25%);
+  z-index: 0;
+}
+
+.tdc-promo-topline-laser {
+  position: absolute;
+  top: 0;
+  left: 10%;
+  right: 10%;
+  height: 2px;
+  background: linear-gradient(90deg, transparent 0%, #F20D18 30%, #FFFFFF 50%, #F20D18 70%, transparent 100%);
+  box-shadow: 0 0 16px #F20D18;
+  z-index: 4;
+  pointer-events: none;
+}
+
+/* Internal Scrollable Wrapper */
+.tdc-promo-scroll-container {
+  position: relative;
+  z-index: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  max-height: 85vh;
+  padding: 20px 24px 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  scrollbar-width: thin;
+  scrollbar-color: #F20D18 #111111;
+}
+
+.tdc-promo-scroll-container::-webkit-scrollbar {
+  width: 6px;
+}
+
+.tdc-promo-scroll-container::-webkit-scrollbar-track {
+  background: #0B0B0B;
+}
+
+.tdc-promo-scroll-container::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, #F20D18, #A80008);
+  border-radius: 99px;
+}
+
+/* ==========================================================================
+   SECTION A: STUDIO HEADER
+   ========================================================================== */
+.tdc-promo-header-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.tdc-promo-brandbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.tdc-promo-brand-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.tdc-promo-crest {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  background: linear-gradient(145deg, #1A1A1A 0%, #080808 100%);
+  border: 1px solid rgba(242, 13, 24, 0.65);
+  box-shadow: 0 0 16px rgba(242, 13, 24, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.tdc-promo-crest-monogram {
+  font-family: var(--tdc-promo-font-display);
+  font-size: 21px;
+  letter-spacing: 0.06em;
+  color: #FFFFFF;
+  line-height: 1;
+  text-shadow: 0 0 10px rgba(242, 13, 24, 0.6);
+}
+
+.tdc-promo-brand-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.tdc-promo-brand-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.tdc-promo-brand-name {
+  font-family: var(--tdc-promo-font-display);
+  font-size: clamp(24px, 2.5vw, 31px);
+  line-height: 0.95;
+  letter-spacing: 0.06em;
+  color: var(--tdc-promo-white);
+  text-transform: uppercase;
+}
+
+.tdc-promo-brand-badge {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  padding: 3px 8px;
+  border-radius: 4px;
+  background: rgba(242, 13, 24, 0.16);
+  border: 1px solid rgba(242, 13, 24, 0.48);
+  color: #FF555D;
+}
+
+.tdc-promo-brand-sub {
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  color: var(--tdc-promo-silver);
+  text-transform: uppercase;
+}
+
+.tdc-promo-brand-right {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.tdc-promo-tagline {
+  margin: 0;
+  font-size: 13px;
+  font-style: italic;
+  font-weight: 500;
+  color: var(--tdc-promo-text-2);
+  letter-spacing: 0.03em;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.09);
+}
+
+/* Close (X) Button */
+.tdc-promo-close-btn {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: #111111;
+  color: #FFFFFF;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.tdc-promo-close-btn:hover,
+.tdc-promo-close-btn:focus-visible {
+  background: var(--tdc-promo-red);
+  border-color: #FF6B72;
+  box-shadow: 0 0 18px rgba(242, 13, 24, 0.55);
+  transform: translateY(-1px);
+  outline: none;
+}
+
+/* ==========================================================================
+   SECTION B: MAIN OFFER BANNER ("FIRST 5 CARS ONLY")
+   ========================================================================== */
+.tdc-promo-offer-banner {
+  position: relative;
+  border-radius: 14px;
+  padding: 16px 22px;
+  background:
+    linear-gradient(112deg, #A80008 0%, #F20D18 46%, #7A0005 100%);
+  border: 1px solid rgba(255, 130, 136, 0.45);
+  box-shadow:
+    0 12px 32px rgba(242, 13, 24, 0.28),
+    inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  overflow: hidden;
+}
+
+/* Racing Diagonal Speed Stripes */
+.tdc-promo-banner-stripes {
+  position: absolute;
+  top: -20%;
+  right: 110px;
+  bottom: -20%;
+  display: flex;
+  gap: 10px;
+  transform: skewX(-24deg);
+  pointer-events: none;
+  opacity: 0.22;
+}
+
+.tdc-promo-banner-stripes span {
+  display: block;
+  width: 18px;
+  height: 140%;
+  background: linear-gradient(180deg, #FFFFFF 0%, transparent 100%);
+}
+
+.tdc-promo-offer-grid {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 18px;
+}
+
+.tdc-promo-offer-number-wrap {
+  position: relative;
+  width: 68px;
+  height: 68px;
+  border-radius: 12px;
+  background: #050505;
+  border: 1.5px solid rgba(255, 255, 255, 0.32);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55), inset 0 0 16px rgba(242, 13, 24, 0.4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tdc-promo-offer-number {
+  font-family: var(--tdc-promo-font-display);
+  font-size: 56px;
+  line-height: 1;
+  color: #FFFFFF;
+  background: linear-gradient(180deg, #FFFFFF 20%, #C5C5C5 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  filter: drop-shadow(0 2px 10px rgba(242, 13, 24, 0.7));
+}
+
+.tdc-promo-offer-number-glow {
+  position: absolute;
+  font-family: var(--tdc-promo-font-display);
+  font-size: 56px;
+  line-height: 1;
+  color: rgba(242, 13, 24, 0.45);
+  filter: blur(8px);
+  pointer-events: none;
+}
+
+.tdc-promo-offer-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.tdc-promo-offer-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.tdc-promo-live-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  box-shadow: 0 0 8px #FFFFFF;
+}
+
+.tdc-promo-offer-headline {
+  margin: 0;
+  font-family: var(--tdc-promo-font-display);
+  font-size: clamp(32px, 3.8vw, 46px);
+  line-height: 0.96;
+  letter-spacing: 0.04em;
+  color: #FFFFFF;
+  text-transform: uppercase;
+  text-shadow: 0 3px 14px rgba(0, 0, 0, 0.45);
+}
+
+.tdc-promo-headline-num {
+  display: inline-block;
+  padding: 0 6px;
+  color: #FFFFFF;
+  text-decoration: underline;
+  text-decoration-color: rgba(255, 255, 255, 0.65);
+  text-underline-offset: 4px;
+}
+
+.tdc-promo-offer-subheadline {
+  margin: 0;
+  font-size: clamp(13.5px, 1.3vw, 15.5px);
+  font-weight: 600;
+  color: #FFFFFF;
+  line-height: 1.35;
+}
+
+.tdc-promo-offer-stamp {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 14px;
+  border-radius: 10px;
+  background: rgba(5, 5, 5, 0.88);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  text-align: center;
+  min-width: 108px;
+}
+
+.tdc-promo-stamp-top {
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: var(--tdc-promo-silver);
+}
+
+.tdc-promo-stamp-mid {
+  font-family: var(--tdc-promo-font-display);
+  font-size: 24px;
+  line-height: 1.05;
+  letter-spacing: 0.06em;
+  color: #F20D18;
+}
+
+.tdc-promo-stamp-bot {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: #FFFFFF;
+}
+
+/* ==========================================================================
+   SECTION C & D: TWO-COLUMN EDITORIAL CAMPAIGN STAGE
+   Left: Two Complimentary Benefit Cards (Interior PPF + Glass Coating)
+   Right: Main Black Luxury Sedan Studio Showcase + ₹20,000+ FREE Callout
+   ========================================================================== */
+.tdc-promo-visual-stage {
+  display: grid;
+  grid-template-columns: 1.15fr 0.95fr;
+  gap: 16px;
+  align-items: stretch;
+}
+
+.tdc-promo-benefits-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.tdc-promo-section-label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: var(--tdc-promo-silver);
+  text-transform: uppercase;
+}
+
+.tdc-promo-label-line {
+  flex: 1;
+  height: 1px;
+  background: linear-gradient(90deg, rgba(242, 13, 24, 0.55), rgba(255, 255, 255, 0.06));
+}
+
+.tdc-promo-cards-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  gap: 8px;
+  align-items: stretch;
+  flex: 1;
+}
+
+.tdc-promo-benefit-card {
+  background: var(--tdc-promo-bg-2);
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transition: border-color 0.25s ease, box-shadow 0.25s ease, transform 0.25s ease;
+}
+
+.tdc-promo-benefit-card:hover {
+  border-color: rgba(242, 13, 24, 0.75);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.65), 0 0 20px rgba(242, 13, 24, 0.18);
+  transform: translateY(-2px);
+}
+
+.tdc-promo-card-media {
+  position: relative;
+  height: 126px;
+  background: #080808;
+  overflow: hidden;
+}
+
+.tdc-promo-card-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.45s ease;
+}
+
+.tdc-promo-benefit-card:hover .tdc-promo-card-media img {
+  transform: scale(1.05);
+}
+
+.tdc-promo-card-media-overlay {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(5, 5, 5, 0.15) 0%, rgba(5, 5, 5, 0.82) 100%);
+  pointer-events: none;
+}
+
+.tdc-promo-card-tag {
+  position: absolute;
+  top: 8px;
+  left: 8px;
+  padding: 3px 7px;
+  border-radius: 4px;
+  background: rgba(5, 5, 5, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  color: var(--tdc-promo-silver);
+  text-transform: uppercase;
+}
+
+.tdc-promo-free-pill {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 3px 9px;
+  border-radius: 5px;
+  background: var(--tdc-promo-red);
+  color: #FFFFFF;
+  font-family: var(--tdc-promo-font-display);
+  font-size: 15px;
+  letter-spacing: 0.08em;
+  line-height: 1.05;
+  box-shadow: 0 0 14px rgba(242, 13, 24, 0.75);
+}
+
+.tdc-promo-card-body {
+  padding: 11px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+  justify-content: space-between;
+}
+
+.tdc-promo-card-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.tdc-promo-card-title {
+  margin: 0;
+  font-family: var(--tdc-promo-font-display);
+  font-size: 22px;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  color: #FFFFFF;
+}
+
+.tdc-promo-card-free-text {
+  font-family: var(--tdc-promo-font-display);
+  font-size: 20px;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  color: var(--tdc-promo-red);
+  text-shadow: 0 0 12px rgba(242, 13, 24, 0.5);
+}
+
+.tdc-promo-card-desc {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.38;
+  color: var(--tdc-promo-text-2);
+}
+
+.tdc-promo-card-value {
+  margin-top: 2px;
+  padding-top: 7px;
+  border-top: 1px solid rgba(255, 255, 255, 0.09);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.tdc-promo-value-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--tdc-promo-silver);
+}
+
+.tdc-promo-value-price {
+  font-size: 13px;
+  font-weight: 700;
+  color: #FFFFFF;
+  background: rgba(242, 13, 24, 0.16);
+  border: 1px solid rgba(242, 13, 24, 0.45);
+  padding: 2px 7px;
+  border-radius: 5px;
+}
+
+/* Plus (+) Connector Between Benefit Cards */
+.tdc-promo-plus-connector {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2;
+}
+
+.tdc-promo-plus-circle {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: linear-gradient(145deg, #1E1E1E, #090909);
+  border: 1.5px solid var(--tdc-promo-red);
+  box-shadow: 0 0 14px rgba(242, 13, 24, 0.5);
+  color: #FFFFFF;
+  font-weight: 700;
+  font-size: 18px;
+  line-height: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* ==========================================================================
+   SECTION D: MAIN AUTOMOTIVE VISUAL (BLACK LUXURY PERFORMANCE SEDAN)
+   ========================================================================== */
+.tdc-promo-showcase-section {
+  display: flex;
+  flex-direction: column;
+}
+
+.tdc-promo-showcase-frame {
+  position: relative;
+  flex: 1;
+  min-height: 235px;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #080808;
+  border: 1px solid rgba(242, 13, 24, 0.45);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.75);
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+
+.tdc-promo-showcase-img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  display: block;
+}
+
+.tdc-promo-showcase-reflection {
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(5, 5, 5, 0.45) 0%, rgba(5, 5, 5, 0.1) 45%, rgba(5, 5, 5, 0.92) 100%);
+  pointer-events: none;
+}
+
+.tdc-promo-showcase-redglow {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 80% 20%, rgba(242, 13, 24, 0.28) 0%, transparent 55%);
+  pointer-events: none;
+}
+
+.tdc-promo-showcase-topbadge {
+  position: relative;
+  z-index: 2;
+  align-self: flex-start;
+  margin: 10px 12px 0;
+  padding: 4px 10px;
+  border-radius: 6px;
+  background: rgba(5, 5, 5, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  color: #FFFFFF;
+}
+
+.tdc-promo-topbadge-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--tdc-promo-red);
+  box-shadow: 0 0 8px var(--tdc-promo-red);
+}
+
+.tdc-promo-worth-banner {
+  position: relative;
+  z-index: 2;
+  margin: 0 10px 10px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: linear-gradient(95deg, rgba(168, 0, 8, 0.95) 0%, rgba(242, 13, 24, 0.96) 55%, rgba(120, 0, 6, 0.95) 100%);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.75), 0 0 22px rgba(242, 13, 24, 0.45);
+  text-align: center;
+}
+
+.tdc-promo-worth-text {
+  margin: 0;
+  font-size: clamp(13px, 1.3vw, 15px);
+  font-weight: 600;
+  color: #FFFFFF;
+  line-height: 1.3;
+}
+
+.tdc-promo-worth-amount {
+  font-family: var(--tdc-promo-font-display);
+  font-size: clamp(22px, 2.2vw, 27px);
+  letter-spacing: 0.04em;
+  color: #FFFFFF;
+  padding: 0 4px;
+  vertical-align: -2px;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+}
+
+.tdc-promo-worth-free {
+  display: inline-block;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  background: #050505;
+  color: #FFFFFF;
+  padding: 2px 8px;
+  border-radius: 5px;
+  margin-left: 4px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+/* ==========================================================================
+   SECTION E: 4-BENEFIT STRIP & SECTION F: TERMS & CONDITIONS
+   ========================================================================== */
+.tdc-promo-mid-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.tdc-promo-feature-strip {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 10px;
+  padding: 11px 14px;
+  border-radius: 12px;
+  background: var(--tdc-promo-bg-2);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.tdc-promo-feature-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.tdc-promo-feature-icon {
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  background: rgba(242, 13, 24, 0.12);
+  border: 1px solid rgba(242, 13, 24, 0.4);
+  color: var(--tdc-promo-red);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.tdc-promo-feature-text {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #FFFFFF;
+  line-height: 1.25;
+}
+
+/* Section F: Compact Terms & Conditions */
+.tdc-promo-terms-box {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding: 8px 14px;
+  border-radius: 9px;
+  background: rgba(17, 17, 17, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.07);
+}
+
+.tdc-promo-terms-title {
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--tdc-promo-silver);
+  flex-shrink: 0;
+}
+
+.tdc-promo-terms-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+}
+
+.tdc-promo-terms-item {
+  position: relative;
+  padding-left: 10px;
+  font-size: 11px;
+  color: var(--tdc-promo-text-2);
+  line-height: 1.35;
+}
+
+.tdc-promo-terms-item::before {
+  content: '•';
+  position: absolute;
+  left: 0;
+  color: var(--tdc-promo-red);
+}
+
+/* ==========================================================================
+   SECTION G: BOOKING CTA & CONTACT INFORMATION FOOTER
+   ========================================================================== */
+.tdc-promo-cta-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.tdc-promo-cta-main {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.tdc-promo-book-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 13px 30px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #F20D18 0%, #B80009 100%);
+  border: 1px solid rgba(255, 160, 165, 0.55);
+  box-shadow:
+    0 10px 28px rgba(242, 13, 24, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  color: #FFFFFF;
+  text-decoration: none;
+  font-family: var(--tdc-promo-font-display);
+  font-size: 24px;
+  letter-spacing: 0.08em;
+  line-height: 1;
+  cursor: pointer;
+  transition: transform 0.22s ease, box-shadow 0.22s ease, background 0.22s ease;
+}
+
+.tdc-promo-book-btn:hover,
+.tdc-promo-book-btn:focus-visible {
+  transform: translateY(-2px);
+  background: linear-gradient(135deg, #FF1F2A 0%, #CC000A 100%);
+  box-shadow:
+    0 14px 36px rgba(242, 13, 24, 0.62),
+    0 0 20px rgba(242, 13, 24, 0.45),
+    inset 0 1px 0 rgba(255, 255, 255, 0.45);
+  color: #FFFFFF;
+  outline: none;
+}
+
+.tdc-promo-book-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.tdc-promo-book-arrow {
+  font-family: var(--tdc-promo-font-body);
+  font-size: 18px;
+  font-weight: 700;
+  transition: transform 0.22s ease;
+}
+
+.tdc-promo-book-btn:hover .tdc-promo-book-arrow {
+  transform: translateX(4px);
+}
+
+.tdc-promo-contact-group {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.tdc-promo-contact-eyebrow {
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  color: var(--tdc-promo-silver);
+  text-transform: uppercase;
+}
+
+.tdc-promo-phone-links {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.tdc-promo-phone-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px;
+  border-radius: 8px;
+  background: #111111;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #FFFFFF;
+  text-decoration: none;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  transition: border-color 0.2s ease, color 0.2s ease, background 0.2s ease;
+}
+
+.tdc-promo-phone-link svg {
+  color: var(--tdc-promo-red);
+}
+
+.tdc-promo-phone-link:hover,
+.tdc-promo-phone-link:focus-visible {
+  border-color: var(--tdc-promo-red);
+  background: rgba(242, 13, 24, 0.14);
+  color: #FFFFFF;
+  outline: none;
+}
+
+.tdc-promo-phone-divider {
+  color: rgba(255, 255, 255, 0.22);
+}
+
+/* Meta Bar */
+.tdc-promo-meta-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 6px;
+  font-size: 12px;
+  color: var(--tdc-promo-text-2);
+}
+
+.tdc-promo-meta-links {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.tdc-promo-website-link,
+.tdc-promo-location {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--tdc-promo-text-2);
+  text-decoration: none;
+  font-weight: 500;
+}
+
+.tdc-promo-website-link svg,
+.tdc-promo-location svg {
+  color: var(--tdc-promo-red);
+}
+
+.tdc-promo-website-link:hover {
+  color: #FFFFFF;
+}
+
+.tdc-promo-meta-sep {
+  color: rgba(255, 255, 255, 0.25);
+}
+
+.tdc-promo-footer-tagline {
+  margin: 0;
+  font-family: var(--tdc-promo-font-display);
+  font-size: 17px;
+  letter-spacing: 0.08em;
+  color: var(--tdc-promo-silver);
+  text-transform: uppercase;
+}
+
+/* ==========================================================================
+   RESPONSIVE BREAKPOINTS (TABLET & MOBILE)
+   ========================================================================== */
+@media (max-width: 920px) {
+  .tdc-promo-visual-stage {
+    grid-template-columns: 1fr;
+  }
+
+  .tdc-promo-showcase-frame {
+    min-height: 220px;
+  }
+
+  .tdc-promo-feature-strip {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .tdc-promo-overlay {
+    padding: 12px;
+  }
+
+  .tdc-promo-modal {
+    max-height: 90dvh;
+    border-radius: 15px;
+  }
+
+  .tdc-promo-scroll-container {
+    max-height: 90dvh;
+    padding: 16px 15px 18px;
+    gap: 14px;
+  }
+
+  .tdc-promo- tagline,
+  .tdc-promo-tagline {
+    display: none;
+  }
+
+  .tdc-promo-offer-grid {
+    grid-template-columns: auto 1fr;
+    gap: 12px;
+  }
+
+  .tdc-promo-offer-stamp {
+    display: none;
+  }
+
+  .tdc-promo-offer-number-wrap {
+    width: 54px;
+    height: 54px;
+  }
+
+  .tdc-promo-offer-number,
+  .tdc-promo-offer-number-glow {
+    font-size: 44px;
+  }
+
+  /* Stack benefit cards on mobile */
+  .tdc-promo-cards-row {
+    grid-template-columns: 1fr;
+    gap: 10px;
+  }
+
+  .tdc-promo-plus-connector {
+    margin: -4px 0;
+  }
+
+  /* 2x2 grid for the 4-benefit strip on mobile */
+  .tdc-promo-feature-strip {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 10px;
+    padding: 10px 12px;
+  }
+
+  .tdc-promo-feature-text {
+    font-size: 11.5px;
+  }
+
+  .tdc-promo-cta-main {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .tdc-promo-book-btn {
+    width: 100%;
+    padding: 14px 20px;
+  }
+
+  .tdc-promo-contact-group {
+    align-items: center;
+  }
+
+  .tdc-promo-phone-links {
+    justify-content: center;
+    width: 100%;
+  }
+
+  .tdc-promo-meta-bar {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 6px;
+  }
+}
+
+/* Reduced Motion Accessibility */
+@media (prefers-reduced-motion: reduce) {
+  .tdc-promo-overlay,
+  .tdc-promo-modal,
+  .tdc-promo-benefit-card,
+  .tdc-promo-card-media img,
+  .tdc-promo-book-btn,
+  .tdc-promo-close-btn {
+    transition: none !important;
+    transform: none !important;
+  }
+}

@@ -94,6 +94,9 @@ $currentUrl = $siteUrl . ($_SERVER['REQUEST_URI'] ?? '/');
   <!-- Sticky Mobile Bottom Bar (≤760px) -->
   <?php require __DIR__ . '/partials/mobile-bar.php'; ?>
 
+  <!-- Promotional PPF Campaign Popup (First 5 Cars Only) -->
+  <?php require __DIR__ . '/partials/promotional-popup.php'; ?>
+
   <!-- External Libraries (Pinned CDNs) -->
   <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.9/dist/lenis.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>

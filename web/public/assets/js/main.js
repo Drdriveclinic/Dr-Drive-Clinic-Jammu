@@ -11,6 +11,7 @@ import { initWashTimer } from './wash-timer.js';
 import { initVehicleDiagnosis } from './vehicle-diagnosis.js';
 import { initBeforeAfter } from './before-after.js';
 import { initBookingFlow } from './booking-flow.js';
+import { initPromotionalPopup } from './promotional-popup.js';
 
 document.addEventListener('DOMContentLoaded', () => {
   // Mark JavaScript enabled for CSS reveal system
@@ -30,6 +31,7 @@ document.addEventListener('DOMContentLoaded', () => {
   initVehicleDiagnosis();
   initBeforeAfter();
   initBookingFlow();
+  initPromotionalPopup();
 
   // FAQ Accordion Handler
   document.querySelectorAll('.faq-trigger').forEach((btn) => {
