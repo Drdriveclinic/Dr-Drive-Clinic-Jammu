@@ -68,7 +68,7 @@ foreach ($leads as $l) {
             <div class="crm-lead-name"><?= htmlspecialchars($lead['customer_name']) ?></div>
             <div class="crm-lead-vehicle"><?= htmlspecialchars($lead['vehicle_model']) ?> <?= !empty($lead['vehicle_reg']) ? '(' . htmlspecialchars($lead['vehicle_reg']) . ')' : '' ?></div>
             <div class="crm-lead-service"><?= htmlspecialchars($lead['service_name']) ?></div>
-            <div class="crm-lead-amount">₹<?= number_format((float)$lead['estimated_amount']) ?></div>
+            <div class="crm-lead-amount"><?= ((float)($lead['quote_total'] ?: $lead['estimated_amount']) > 0) ? ('₹' . number_format((float)($lead['quote_total'] ?: $lead['estimated_amount']))) : '<span style="color:#888; font-size:12px;">Quotation Blank</span>' ?></div>
             <div class="crm-lead-source-row">
               <span class="crm-source-pill"><?= htmlspecialchars($lead['source'] ?? 'Website') ?></span>
             </div>
@@ -105,7 +105,7 @@ foreach ($leads as $l) {
             <div class="crm-lead-name"><?= htmlspecialchars($lead['customer_name']) ?></div>
             <div class="crm-lead-vehicle"><?= htmlspecialchars($lead['vehicle_model']) ?></div>
             <div class="crm-lead-service"><?= htmlspecialchars($lead['service_name']) ?></div>
-            <div class="crm-lead-amount">₹<?= number_format((float)$lead['estimated_amount']) ?></div>
+            <div class="crm-lead-amount"><?= ((float)($lead['quote_total'] ?: $lead['estimated_amount']) > 0) ? ('₹' . number_format((float)($lead['quote_total'] ?: $lead['estimated_amount']))) : '<span style="color:#888; font-size:12px;">Quotation Blank</span>' ?></div>
             <div class="crm-lead-source-row">
               <span class="crm-source-pill"><?= htmlspecialchars($lead['source'] ?? 'Website') ?></span>
             </div>
@@ -236,19 +236,21 @@ foreach ($leads as $l) {
 
         <div class="crm-form-row">
           <div class="crm-form-group">
-            <label class="crm-label">Service Package Requested *</label>
+            <label class="crm-label">Service Required *</label>
             <select name="service_name" class="crm-select" required>
-              <option value="Full-body PPF">Full-body PPF (STEK DynoShield)</option>
-              <option value="Ceramic shield">Ceramic shield 9H+ (Gtechniq CSL)</option>
-              <option value="Signature detailing">Signature Detailing & Paint Correction</option>
-              <option value="Precision bike detailing">Precision Bike Detailing</option>
-              <option value="Premium wash">Premium Foam Wash & Steam Decon</option>
+              <option value="Paint Protection Film (PPF)">Paint Protection Film (PPF)</option>
+              <option value="Ceramic Coating 9H+">Ceramic Coating 9H+</option>
+              <option value="Simple Wash">Simple Wash</option>
+              <option value="Basic Wash">Basic Wash</option>
+              <option value="VIP Wash">VIP Wash</option>
+              <option value="Signature Detailing">Signature Detailing &amp; Paint Correction</option>
+              <option value="Precision Bike Detailing">Precision Bike Detailing</option>
               <option value="Custom Detailing">Custom Package / Add-ons</option>
             </select>
           </div>
           <div class="crm-form-group">
-            <label class="crm-label">Estimated Value (₹) *</label>
-            <input type="number" step="100" name="estimated_amount" class="crm-input" placeholder="e.g. 95000" required>
+            <label class="crm-label">Quotation Amount (₹) (Optional)</label>
+            <input type="number" step="1" min="0" name="estimated_amount" class="crm-input" placeholder="Leave blank or enter quote (₹)" value="">
           </div>
         </div>
 

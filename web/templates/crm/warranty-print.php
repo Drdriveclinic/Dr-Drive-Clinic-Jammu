@@ -276,20 +276,47 @@ $waShareLink = "https://wa.me/{$cleanPhone}?text={$waText}";
       }
     }
   </style>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 </head>
 <body>
 
   <div class="print-actions-bar">
     <a href="/crm/warranty" class="btn btn-back">← Back to Warranty Registry</a>
-    <div style="display:flex; gap:10px;">
+    <div style="display:flex; gap:10px; flex-wrap:wrap;">
       <a href="<?= $waShareLink ?>" target="_blank" rel="noopener" class="btn btn-wa">
         💬 Share Certificate on WhatsApp
       </a>
-      <button onclick="window.print()" class="btn btn-gold">
-        🖨️ Print Certificate / PDF
+      <button type="button" onclick="downloadCertPdf()" class="btn btn-gold" id="btnPdfDownload">
+        ⬇️ Download PDF
+      </button>
+      <button type="button" onclick="window.print()" class="btn btn-back">
+        🖨️ Print
       </button>
     </div>
   </div>
+  <script>
+    async function downloadCertPdf() {
+      const sheet = document.querySelector('.cert-sheet');
+      const btn = document.getElementById('btnPdfDownload');
+      if (!sheet || !window.html2pdf) { window.print(); return; }
+      const orig = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = '⏳ Generating PDF...';
+      try {
+        await window.html2pdf().set({
+          margin: [8, 8, 8, 8],
+          filename: 'Warranty-Certificate-<?= htmlspecialchars($cert['cert_no']) ?>.pdf',
+          image: { type: 'jpeg', quality: 0.98 },
+          html2canvas: { scale: 2, useCORS: true, backgroundColor: '#0E121B' },
+          jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+        }).from(sheet).save();
+      } catch (e) {
+        window.print();
+      }
+      btn.disabled = false;
+      btn.innerHTML = orig;
+    }
+  </script>
 
   <div class="cert-sheet">
     <div class="cert-border-inner">

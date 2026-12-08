@@ -1,5 +1,6 @@
 <?php
 // THE DRIVE CLINIC — CRM Memberships Management View
+$customPlans = Database::query("SELECT * FROM membership_plans ORDER BY id DESC");
 $members = Database::query("SELECT * FROM memberships ORDER BY created_at DESC");
 
 $totalActive = 0;
@@ -31,6 +32,9 @@ foreach ($members as $m) {
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
         <span>Export Members CSV</span>
       </a>
+      <button class="crm-btn crm-btn-secondary" onclick="openCustomPlanModal()">
+        <span>+ Create Membership Plan</span>
+      </button>
       <button class="crm-btn crm-btn-primary" onclick="openEnrollMemberModal()">
         <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
         <span>+ Enroll New Member</span>
@@ -85,6 +89,43 @@ foreach ($members as $m) {
     </div>
   </div>
 
+  <!-- Custom Membership Plans Builder -->
+  <div class="crm-card" style="margin-bottom: 18px; padding: 16px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+      <div>
+        <h3 style="margin:0; font-size:15px; font-weight:700;">Custom Membership Plans</h3>
+        <p style="margin:2px 0 0; font-size:12px; color:#6b7280;">Create, edit, and manage your studio's own membership tiers, pricing, and benefits.</p>
+      </div>
+      <button class="crm-btn crm-btn-sm crm-btn-primary" onclick="openCustomPlanModal()">+ Add Custom Plan</button>
+    </div>
+    <?php if (empty($customPlans)): ?>
+      <div style="padding:18px; text-align:center; background:#f9fafb; border:1px dashed #d1d5db; border-radius:8px; color:#6b7280; font-size:13px;">
+        No membership plans created yet. Click <strong>+ Add Custom Plan</strong> to define your custom pricing and benefits.
+      </div>
+    <?php else: ?>
+      <div style="display:grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap:12px;">
+        <?php foreach ($customPlans as $cp): ?>
+          <div style="border:1px solid #e5e7eb; border-radius:10px; padding:14px; background:#fff;">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+              <div>
+                <div style="font-weight:800; font-size:14px; color:#111827;"><?= htmlspecialchars($cp['name']) ?></div>
+                <div style="font-size:16px; font-weight:800; color:var(--crm-red); margin-top:2px;">₹<?= number_format((float)$cp['price']) ?> <span style="font-size:11px; color:#6b7280; font-weight:600;">/ <?= htmlspecialchars($cp['billing_cycle']) ?></span></div>
+              </div>
+              <span class="crm-pill crm-pill-info"><?= (int)$cp['washes_included'] ?> Visits</span>
+            </div>
+            <?php if (!empty($cp['benefits'])): ?>
+              <div style="margin-top:8px; font-size:12px; color:#4b5563; white-space:pre-line;"><?= htmlspecialchars($cp['benefits']) ?></div>
+            <?php endif; ?>
+            <div style="display:flex; gap:8px; margin-top:12px;">
+              <button type="button" class="crm-btn crm-btn-xs crm-btn-secondary" onclick='editCustomPlan(<?= json_encode($cp, JSON_HEX_APOS | JSON_HEX_QUOT) ?>)'>✏️ Edit</button>
+              <button type="button" class="crm-btn crm-btn-xs crm-btn-secondary" style="color:#dc2626;" onclick="deleteCustomPlan(<?= (int)$cp['id'] ?>, '<?= addslashes($cp['name']) ?>')">🗑️ Delete</button>
+            </div>
+          </div>
+        <?php endforeach; ?>
+      </div>
+    <?php endif; ?>
+  </div>
+
   <!-- Search & Filter Bar -->
   <div class="crm-tabs-row">
     <div class="crm-search-input-wrap" style="flex:1; max-width: 400px;">
@@ -93,9 +134,9 @@ foreach ($members as $m) {
     </div>
     <select id="memberPlanFilter" class="crm-select crm-select-sm" onchange="filterMembersTable()">
       <option value="">All Club Plans</option>
-      <option value="Signature Wash Club">Signature Wash Club</option>
-      <option value="Ceramic Care Pass">Ceramic Care Pass</option>
-      <option value="Elite Concierge Detail Pass">Elite Concierge Detail Pass</option>
+      <?php foreach ($customPlans as $cp): ?>
+        <option value="<?= htmlspecialchars($cp['name']) ?>"><?= htmlspecialchars($cp['name']) ?></option>
+      <?php endforeach; ?>
     </select>
   </div>
 
@@ -229,16 +270,25 @@ foreach ($members as $m) {
           <div class="crm-form-group">
             <label class="crm-label">Club Membership Plan *</label>
             <select name="plan_name" id="crmPlanSelect" class="crm-select" required onchange="autoFillPlanDetails(this)">
-              <option value="Signature Wash Club" data-price="2999" data-cycle="Monthly" data-washes="3">Signature Wash Club (₹2,999/mo - 3 Washes)</option>
-              <option value="Ceramic Care Pass" data-price="14999" data-cycle="Annual" data-washes="6">Ceramic Care Pass (₹14,999/yr - 2 Top-ups + 6 Washes)</option>
-              <option value="Elite Concierge Detail Pass" data-price="29999" data-cycle="Annual" data-washes="12">Elite Concierge Detail Pass (₹29,999/yr - Unlimited)</option>
+              <?php if (empty($customPlans)): ?>
+                <option value="">-- Create a custom plan first --</option>
+              <?php else: ?>
+                <?php foreach ($customPlans as $cp): ?>
+                  <option value="<?= htmlspecialchars($cp['name']) ?>" data-price="<?= (float)$cp['price'] ?>" data-cycle="<?= htmlspecialchars($cp['billing_cycle']) ?>" data-washes="<?= (int)$cp['washes_included'] ?>" data-benefits="<?= htmlspecialchars($cp['benefits'] ?? '') ?>">
+                    <?= htmlspecialchars($cp['name']) ?> (₹<?= number_format((float)$cp['price']) ?> / <?= htmlspecialchars($cp['billing_cycle']) ?>)
+                  </option>
+                <?php endforeach; ?>
+              <?php endif; ?>
             </select>
           </div>
           <div class="crm-form-group">
             <label class="crm-label">Billing Cycle *</label>
             <select name="billing_cycle" id="crmBillingCycle" class="crm-select" required>
               <option value="Monthly">Monthly</option>
+              <option value="Quarterly">Quarterly</option>
+              <option value="Half-Yearly">Half-Yearly</option>
               <option value="Annual">Annual</option>
+              <option value="One-Time">One-Time</option>
             </select>
           </div>
         </div>
@@ -246,11 +296,11 @@ foreach ($members as $m) {
         <div class="crm-form-row">
           <div class="crm-form-group">
             <label class="crm-label">Membership Price (₹) *</label>
-            <input type="number" step="100" name="price" id="crmPlanPrice" class="crm-input" value="2999" required>
+            <input type="number" step="1" min="0" name="price" id="crmPlanPrice" class="crm-input" value="<?= !empty($customPlans) ? (float)$customPlans[0]['price'] : '' ?>" required>
           </div>
           <div class="crm-form-group">
             <label class="crm-label">Total Wash Allowance *</label>
-            <input type="number" name="washes_total" id="crmPlanWashes" class="crm-input" value="3" required>
+            <input type="number" step="1" min="0" name="washes_total" id="crmPlanWashes" class="crm-input" value="<?= !empty($customPlans) ? (int)$customPlans[0]['washes_included'] : '0' ?>" required>
           </div>
         </div>
 
@@ -267,7 +317,105 @@ foreach ($members as $m) {
   </div>
 </div>
 
+<!-- Custom Membership Plan Modal -->
+<div class="crm-modal-backdrop" id="modalCustomPlan">
+  <div class="crm-modal crm-modal-md">
+    <div class="crm-modal-header">
+      <div class="crm-modal-title-group">
+        <h3 class="crm-modal-title" id="customPlanModalTitle">Create Membership Plan</h3>
+        <p class="crm-modal-sub">Define custom membership pricing, billing cycle, and included benefits.</p>
+      </div>
+      <button class="crm-modal-close" onclick="closeModal('modalCustomPlan')">&times;</button>
+    </div>
+    <form id="formCustomPlan" onsubmit="handleSaveCustomPlan(event)">
+      <input type="hidden" name="plan_id" id="cpId" value="">
+      <div class="crm-modal-body">
+        <div class="crm-form-group">
+          <label class="crm-label">Plan Name *</label>
+          <input type="text" name="name" id="cpName" class="crm-input" placeholder="e.g. Monthly Gold Wash Pass" required>
+        </div>
+        <div class="crm-form-row">
+          <div class="crm-form-group">
+            <label class="crm-label">Custom Price (₹) *</label>
+            <input type="number" step="1" min="0" name="price" id="cpPrice" class="crm-input" placeholder="e.g. 2500" required>
+          </div>
+          <div class="crm-form-group">
+            <label class="crm-label">Billing Cycle *</label>
+            <select name="billing_cycle" id="cpCycle" class="crm-select" required>
+              <option value="Monthly">Monthly</option>
+              <option value="Quarterly">Quarterly</option>
+              <option value="Half-Yearly">Half-Yearly</option>
+              <option value="Annual">Annual</option>
+              <option value="One-Time">One-Time</option>
+            </select>
+          </div>
+        </div>
+        <div class="crm-form-group">
+          <label class="crm-label">Included Washes / Visits *</label>
+          <input type="number" step="1" min="0" name="washes_included" id="cpWashes" class="crm-input" value="4" required>
+        </div>
+        <div class="crm-form-group">
+          <label class="crm-label">Plan Benefits & Perks</label>
+          <textarea name="benefits" id="cpBenefits" class="crm-textarea" rows="3" placeholder="Enter benefits (one per line)..."></textarea>
+        </div>
+      </div>
+      <div class="crm-modal-footer">
+        <button type="button" class="crm-btn crm-btn-secondary" onclick="closeModal('modalCustomPlan')">Cancel</button>
+        <button type="submit" class="crm-btn crm-btn-primary">Save Plan</button>
+      </div>
+    </form>
+  </div>
+</div>
+
 <script>
+function openCustomPlanModal() {
+  document.getElementById('formCustomPlan').reset();
+  document.getElementById('cpId').value = '';
+  document.getElementById('customPlanModalTitle').textContent = 'Create Membership Plan';
+  openModal('modalCustomPlan');
+}
+
+function editCustomPlan(plan) {
+  document.getElementById('cpId').value = plan.id || '';
+  document.getElementById('cpName').value = plan.name || '';
+  document.getElementById('cpPrice').value = plan.price ?? '';
+  document.getElementById('cpCycle').value = plan.billing_cycle || 'Monthly';
+  document.getElementById('cpWashes').value = plan.washes_included ?? 0;
+  document.getElementById('cpBenefits').value = plan.benefits || '';
+  document.getElementById('customPlanModalTitle').textContent = 'Edit Membership Plan';
+  openModal('modalCustomPlan');
+}
+
+async function handleSaveCustomPlan(e) {
+  e.preventDefault();
+  const form = e.target;
+  const res = await fetch('/crm/api/membership-plans/save', { method: 'POST', body: new FormData(form) });
+  const data = await res.json();
+  if (data.success) {
+    showToast(data.message || 'Plan saved!', 'success');
+    closeModal('modalCustomPlan');
+    setTimeout(() => location.reload(), 600);
+  } else {
+    showToast(data.error || 'Failed to save plan', 'danger');
+  }
+}
+
+async function deleteCustomPlan(id, name) {
+  if (!confirm(`Delete membership plan "${name}"?`)) return;
+  const res = await fetch('/crm/api/membership-plans/delete', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ plan_id: id })
+  });
+  const data = await res.json();
+  if (data.success) {
+    showToast('Plan deleted', 'success');
+    setTimeout(() => location.reload(), 600);
+  } else {
+    showToast(data.error || 'Failed to delete plan', 'danger');
+  }
+}
+
 function openEnrollMemberModal() {
   openModal('modalEnrollMember');
 }
@@ -275,9 +423,9 @@ function openEnrollMemberModal() {
 function autoFillPlanDetails(sel) {
   const opt = sel.options[sel.selectedIndex];
   if (!opt) return;
-  document.getElementById('crmPlanPrice').value = opt.dataset.price || 2999;
+  document.getElementById('crmPlanPrice').value = opt.dataset.price || '';
   document.getElementById('crmBillingCycle').value = opt.dataset.cycle || 'Monthly';
-  document.getElementById('crmPlanWashes').value = opt.dataset.washes || 3;
+  document.getElementById('crmPlanWashes').value = opt.dataset.washes || 0;
 }
 
 function filterMembersTable() {

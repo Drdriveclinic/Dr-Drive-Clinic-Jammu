@@ -139,7 +139,7 @@ app.get('/api/leads', (req, res) => {
 });
 
 app.post('/crm/api/leads/status', (req, res) => {
-  const { lead_id, id, ref, stage = 'CONTACTED' } = req.body || {};
+  const { lead_id, id, ref, stage, quote_total } = req.body || {};
   const targetId = lead_id || id || ref;
   const leads = readFileData(LEADS_FILE);
   let changed = false;
@@ -148,12 +148,16 @@ app.post('/crm/api/leads/status', (req, res) => {
       (targetId && (String(l.id) === String(targetId) || String(l.ref) === String(targetId))) ||
       (ref && String(l.ref) === String(ref))
     ) {
-      l.stage = stage;
+      if (stage !== undefined) l.stage = stage;
+      if (quote_total !== undefined) {
+        l.quote_total = quote_total === '' || quote_total === null ? '' : Number(quote_total);
+        l.manual_quote_set = l.quote_total !== '';
+      }
       changed = true;
     }
   });
   if (changed) writeFileData(LEADS_FILE, leads);
-  res.json({ success: true, ok: true, message: `Lead stage updated to ${stage}` });
+  res.json({ success: true, ok: true, message: `Lead updated` });
 });
 
 app.delete('/api/leads/:id', (req, res) => {

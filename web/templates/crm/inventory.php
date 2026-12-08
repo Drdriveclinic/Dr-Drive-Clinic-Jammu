@@ -182,7 +182,7 @@ foreach ($declines as $d) {
               <div class="crm-stock-meter-wrap">
                 <div class="crm-stock-qty-row">
                   <strong class="crm-qty-num <?= $isLow ? 'crm-qty-low' : '' ?>">
-                    <?= number_format((float)$item['current_stock'], 1) ?> <?= htmlspecialchars($item['unit']) ?>
+                    <?= (int)round((float)$item['current_stock']) ?> <?= htmlspecialchars($item['unit']) ?>
                   </strong>
                   <?php if ($isZero): ?>
                     <span class="crm-pill crm-pill-danger">Out of Stock</span>
@@ -198,7 +198,7 @@ foreach ($declines as $d) {
               </div>
             </td>
             <td>
-              <span class="crm-threshold-val"><?= number_format((float)$item['min_stock_alert'], 1) ?> <?= htmlspecialchars($item['unit']) ?></span>
+              <span class="crm-threshold-val"><?= (int)round((float)$item['min_stock_alert']) ?> <?= htmlspecialchars($item['unit']) ?></span>
             </td>
             <td>
               <div class="crm-cost-val">₹<?= number_format((float)$item['unit_cost']) ?></div>

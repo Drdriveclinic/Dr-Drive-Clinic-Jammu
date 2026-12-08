@@ -82,7 +82,7 @@ app.post('/crm/api/memberships/create', async (req, res) => {
 // Compatibility routes for CRM lead status & manual customer directory creation
 app.post('/crm/api/leads/status', (req, res) => {
   try {
-    const { lead_id, id, ref, stage = 'CONTACTED' } = req.body || {};
+    const { lead_id, id, ref, stage, quote_total } = req.body || {};
     const targetId = lead_id || id || ref;
     const leadsFile = path.resolve(__dirname, '../data/leads.json');
     if (fs.existsSync(leadsFile)) {
@@ -93,7 +93,11 @@ app.post('/crm/api/leads/status', (req, res) => {
           (targetId && (String(l.id) === String(targetId) || String(l.ref) === String(targetId))) ||
           (ref && String(l.ref) === String(ref))
         ) {
-          l.stage = stage;
+          if (stage !== undefined) l.stage = stage;
+          if (quote_total !== undefined) {
+            l.quote_total = quote_total === '' || quote_total === null ? '' : Number(quote_total);
+            l.manual_quote_set = l.quote_total !== '';
+          }
           changed = true;
         }
       });
@@ -101,7 +105,7 @@ app.post('/crm/api/leads/status', (req, res) => {
         fs.writeFileSync(leadsFile, JSON.stringify(list, null, 2), 'utf8');
       }
     }
-    res.json({ success: true, ok: true, message: `Lead stage updated to ${stage}` });
+    res.json({ success: true, ok: true, message: `Lead updated` });
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });
   }

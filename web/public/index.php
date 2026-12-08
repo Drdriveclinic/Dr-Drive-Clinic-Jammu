@@ -389,13 +389,13 @@ if ($requestUri === '/crm/api/bookings' && $requestMethod === 'POST') {
         $aStmt = $db->prepare("INSERT INTO appointments (ref, customer_id, vehicle_id, service_id, date, time, status, notes, source, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
         $aStmt->execute([$ref, $customerId, $vehicleId, $serviceId, $date, $time, 'CONFIRMED', $notes, 'crm_direct', date('Y-m-d H:i:s')]);
 
-        // Sync to leads pipeline
+        // Sync to leads pipeline (keep quotation blank / 0 by default)
         $leadStmt = $db->prepare("
             INSERT INTO leads (
                 lead_no, customer_name, phone, vehicle_model, vehicle_reg,
                 service_id, service_name, estimated_amount, source, stage, remarks,
                 quote_total, payment_status, created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, 'Studio Detailing', 15000, 'Walk-in', 'IN_SERVICE', ?, 15000, 'UNPAID', ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, 'Studio Detailing', 0, 'Walk-in', 'IN_SERVICE', ?, 0, 'UNPAID', ?, ?)
         ");
         $now = date('Y-m-d H:i:s');
         $leadStmt->execute([$ref, $name, $phone, $vehicleModel, $vehicleReg, $serviceId, $notes, $now, $now]);
@@ -686,6 +686,49 @@ if ($requestUri === '/crm/api/staff/create' && $requestMethod === 'POST') {
         $stmt = $db->prepare("INSERT INTO staff (name, role, phone, email, base_salary, incentive_per_job, status, join_date, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)");
         $stmt->execute([$name, $role, $phone, $email ?: null, $baseSalary, $incentive, $status, $joinDate, $now]);
         echo json_encode(['success' => true, 'message' => "Staff member {$name} registered!"]);
+    } catch (Exception $e) {
+        echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+    }
+    exit;
+}
+
+if ($requestUri === '/crm/api/staff/update' && $requestMethod === 'POST') {
+    header('Content-Type: application/json');
+    $staffId = (int)($_POST['staff_id'] ?? 0);
+    $name = trim($_POST['name'] ?? '');
+    $role = trim($_POST['role'] ?? 'Master Detailer');
+    $phone = trim($_POST['phone'] ?? '');
+    $email = trim($_POST['email'] ?? '');
+    $baseSalary = (float)($_POST['base_salary'] ?? 0);
+    $incentive = (float)($_POST['incentive_per_job'] ?? 0);
+    $status = trim($_POST['status'] ?? 'ACTIVE');
+    if ($staffId <= 0 || empty($name)) {
+        echo json_encode(['success' => false, 'error' => 'Valid staff ID and name required']);
+        exit;
+    }
+    try {
+        $db = Database::getConnection();
+        $stmt = $db->prepare("UPDATE staff SET name = ?, role = ?, phone = ?, email = ?, base_salary = ?, incentive_per_job = ?, status = ? WHERE id = ?");
+        $stmt->execute([$name, $role, $phone, $email ?: null, $baseSalary, $incentive, $status, $staffId]);
+        echo json_encode(['success' => true, 'message' => "Staff member {$name} updated!"]);
+    } catch (Exception $e) {
+        echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+    }
+    exit;
+}
+
+if ($requestUri === '/crm/api/staff/delete' && $requestMethod === 'POST') {
+    header('Content-Type: application/json');
+    $staffId = (int)($_POST['staff_id'] ?? 0);
+    if ($staffId <= 0) {
+        echo json_encode(['success' => false, 'error' => 'Valid staff ID required']);
+        exit;
+    }
+    try {
+        $db = Database::getConnection();
+        $stmt = $db->prepare("DELETE FROM staff WHERE id = ?");
+        $stmt->execute([$staffId]);
+        echo json_encode(['success' => true, 'message' => 'Staff member removed!']);
     } catch (Exception $e) {
         echo json_encode(['success' => false, 'error' => $e->getMessage()]);
     }
@@ -1371,6 +1414,8 @@ if ($requestUri === '/crm/api/leads/status' && $requestMethod === 'POST') {
     $rawId = trim((string)($input['lead_id'] ?? $input['id'] ?? ''));
     $ref = trim((string)($input['ref'] ?? ''));
     $stage = trim((string)($input['stage'] ?? 'CONTACTED'));
+    $hasQuoteField = array_key_exists('quote_total', $input);
+    $quoteTotalVal = $hasQuoteField && $input['quote_total'] !== '' && $input['quote_total'] !== null ? (float)$input['quote_total'] : 0.0;
 
     if ($rawId === '' && $ref === '') {
         echo json_encode(['success' => false, 'error' => 'Valid lead ID required']);
@@ -1381,13 +1426,23 @@ if ($requestUri === '/crm/api/leads/status' && $requestMethod === 'POST') {
         $db = Database::getConnection();
         $now = date('Y-m-d H:i:s');
         if (ctype_digit($rawId) && (int)$rawId > 0) {
-            $stmt = $db->prepare("UPDATE leads SET stage = ?, updated_at = ? WHERE id = ? OR lead_no = ?");
-            $stmt->execute([$stage, $now, (int)$rawId, $ref ?: ('LEAD-' . $rawId)]);
+            if ($hasQuoteField) {
+                $stmt = $db->prepare("UPDATE leads SET stage = ?, quote_total = ?, estimated_amount = ?, updated_at = ? WHERE id = ? OR lead_no = ?");
+                $stmt->execute([$stage, $quoteTotalVal, $quoteTotalVal, $now, (int)$rawId, $ref ?: ('LEAD-' . $rawId)]);
+            } else {
+                $stmt = $db->prepare("UPDATE leads SET stage = ?, updated_at = ? WHERE id = ? OR lead_no = ?");
+                $stmt->execute([$stage, $now, (int)$rawId, $ref ?: ('LEAD-' . $rawId)]);
+            }
             $lead = Database::queryOne("SELECT * FROM leads WHERE id = ? OR lead_no = ?", [(int)$rawId, $ref ?: ('LEAD-' . $rawId)]);
         } else {
             $lookupRef = $ref ?: $rawId;
-            $stmt = $db->prepare("UPDATE leads SET stage = ?, updated_at = ? WHERE lead_no = ?");
-            $stmt->execute([$stage, $now, $lookupRef]);
+            if ($hasQuoteField) {
+                $stmt = $db->prepare("UPDATE leads SET stage = ?, quote_total = ?, estimated_amount = ?, updated_at = ? WHERE lead_no = ?");
+                $stmt->execute([$stage, $quoteTotalVal, $quoteTotalVal, $now, $lookupRef]);
+            } else {
+                $stmt = $db->prepare("UPDATE leads SET stage = ?, updated_at = ? WHERE lead_no = ?");
+                $stmt->execute([$stage, $now, $lookupRef]);
+            }
             $lead = Database::queryOne("SELECT * FROM leads WHERE lead_no = ?", [$lookupRef]);
         }
 
@@ -1775,6 +1830,56 @@ if ($requestUri === '/crm/export/leads') {
 // ==========================================
 // CRM MEMBERSHIPS API & CSV EXPORT
 // ==========================================
+if ($requestUri === '/crm/api/membership-plans/save' && $requestMethod === 'POST') {
+    header('Content-Type: application/json');
+    $planId = (int)($_POST['plan_id'] ?? 0);
+    $name = trim($_POST['name'] ?? '');
+    $price = (float)($_POST['price'] ?? 0);
+    $billingCycle = trim($_POST['billing_cycle'] ?? 'Monthly');
+    $washesIncluded = max(0, (int)($_POST['washes_included'] ?? 0));
+    $benefits = trim($_POST['benefits'] ?? '');
+
+    if (empty($name)) {
+        echo json_encode(['success' => false, 'error' => 'Plan name is required']);
+        exit;
+    }
+
+    try {
+        $db = Database::getConnection();
+        if ($planId > 0) {
+            $stmt = $db->prepare("UPDATE membership_plans SET name = ?, price = ?, billing_cycle = ?, washes_included = ?, benefits = ? WHERE id = ?");
+            $stmt->execute([$name, $price, $billingCycle, $washesIncluded, $benefits, $planId]);
+            echo json_encode(['success' => true, 'message' => 'Membership plan updated']);
+        } else {
+            $stmt = $db->prepare("INSERT INTO membership_plans (name, price, billing_cycle, washes_included, benefits, created_at) VALUES (?, ?, ?, ?, ?, ?)");
+            $stmt->execute([$name, $price, $billingCycle, $washesIncluded, $benefits, date('Y-m-d H:i:s')]);
+            echo json_encode(['success' => true, 'message' => 'Custom membership plan created']);
+        }
+    } catch (Throwable $e) {
+        echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+    }
+    exit;
+}
+
+if ($requestUri === '/crm/api/membership-plans/delete' && $requestMethod === 'POST') {
+    header('Content-Type: application/json');
+    $raw = json_decode(file_get_contents('php://input'), true) ?: $_POST;
+    $planId = (int)($raw['plan_id'] ?? 0);
+    if ($planId <= 0) {
+        echo json_encode(['success' => false, 'error' => 'Invalid plan ID']);
+        exit;
+    }
+    try {
+        $db = Database::getConnection();
+        $stmt = $db->prepare("DELETE FROM membership_plans WHERE id = ?");
+        $stmt->execute([$planId]);
+        echo json_encode(['success' => true, 'message' => 'Membership plan deleted']);
+    } catch (Throwable $e) {
+        echo json_encode(['success' => false, 'error' => $e->getMessage()]);
+    }
+    exit;
+}
+
 if ($requestUri === '/crm/api/memberships/create' && $requestMethod === 'POST') {
     header('Content-Type: application/json');
     $name = trim($_POST['customer_name'] ?? '');
@@ -1782,14 +1887,14 @@ if ($requestUri === '/crm/api/memberships/create' && $requestMethod === 'POST') 
     $email = trim($_POST['email'] ?? '');
     $vehicleModel = trim($_POST['vehicle_model'] ?? '');
     $vehicleReg = trim($_POST['vehicle_reg'] ?? '');
-    $planName = trim($_POST['plan_name'] ?? 'Signature Wash Club');
+    $planName = trim($_POST['plan_name'] ?? '');
     $billingCycle = trim($_POST['billing_cycle'] ?? 'Monthly');
-    $price = (float)($_POST['price'] ?? 2999);
-    $washesTotal = (int)($_POST['washes_total'] ?? ($billingCycle === 'Monthly' ? 3 : 6));
+    $price = (float)($_POST['price'] ?? 0);
+    $washesTotal = max(0, (int)($_POST['washes_total'] ?? 0));
     $perks = trim($_POST['perks_notes'] ?? '');
 
-    if (empty($name) || empty($phone) || empty($vehicleModel)) {
-        echo json_encode(['success' => false, 'error' => 'Customer name, phone, and vehicle model are required']);
+    if (empty($name) || empty($phone) || empty($vehicleModel) || empty($planName)) {
+        echo json_encode(['success' => false, 'error' => 'Customer name, phone, vehicle model, and membership plan are required']);
         exit;
     }
 

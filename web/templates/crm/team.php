@@ -126,9 +126,17 @@ foreach ($payouts as $p) {
                 <?php endif; ?>
               </td>
               <td style="text-align:right;">
-                <button class="crm-btn crm-btn-xs crm-btn-primary" onclick="quickPayStaff(<?= $s['id'] ?>, '<?= htmlspecialchars(addslashes($s['name'])) ?>', <?= (float)$s['base_salary'] ?>)">
-                  Pay Salary
-                </button>
+                <div style="display:inline-flex; gap:6px; justify-content:flex-end;">
+                  <button type="button" class="crm-btn crm-btn-xs crm-btn-ghost" onclick="openEditStaffModal(<?= htmlspecialchars(json_encode($s), ENT_QUOTES) ?>)">
+                    ✏️ Edit
+                  </button>
+                  <button type="button" class="crm-btn crm-btn-xs crm-btn-primary" onclick="quickPayStaff(<?= $s['id'] ?>, '<?= htmlspecialchars(addslashes($s['name'])) ?>', <?= (float)$s['base_salary'] ?>)">
+                    Pay Salary
+                  </button>
+                  <button type="button" class="crm-btn crm-btn-xs crm-btn-danger-ghost" onclick="deleteStaffMember(<?= (int)$s['id'] ?>, '<?= htmlspecialchars(addslashes($s['name'])) ?>')">
+                    🗑️ Remove
+                  </button>
+                </div>
               </td>
             </tr>
             <?php endforeach; ?>
@@ -200,6 +208,7 @@ foreach ($payouts as $p) {
       <button class="crm-modal-close" onclick="closeModal('modalAddStaff')">&times;</button>
     </div>
     <form id="formAddStaff" onsubmit="handleCreateStaff(event)">
+      <input type="hidden" name="staff_id" id="editStaffIdField" value="">
       <div class="crm-modal-body">
         <div class="crm-form-row">
           <div class="crm-form-group">
@@ -208,14 +217,15 @@ foreach ($payouts as $p) {
           </div>
           <div class="crm-form-group">
             <label class="crm-label">Specialization / Role *</label>
-            <select name="role" class="crm-select" required>
-              <option value="Master PPF Applicator">Master PPF Applicator</option>
-              <option value="Senior Paint Correction Specialist">Senior Paint Correction Specialist</option>
-              <option value="Ceramic & Graphene Specialist">Ceramic & Graphene Specialist</option>
-              <option value="Decontamination & Steam Lead">Decontamination & Steam Lead</option>
-              <option value="Bike Detailing Specialist">Bike Detailing Specialist</option>
-              <option value="Bay Quality Inspector">Bay Quality Inspector</option>
-            </select>
+            <input type="text" name="role" class="crm-input" list="phpStaffRoles" placeholder="e.g. Master PPF Applicator" required>
+            <datalist id="phpStaffRoles">
+              <option value="Master PPF Applicator">
+              <option value="Senior Paint Correction Specialist">
+              <option value="Ceramic &amp; Graphene Specialist">
+              <option value="Decontamination &amp; Steam Lead">
+              <option value="Bike Detailing Specialist">
+              <option value="Bay Quality Inspector">
+            </datalist>
           </div>
         </div>
 
@@ -392,23 +402,56 @@ async function handleCreateStaff(e) {
   e.preventDefault();
   const form = e.target;
   const formData = new FormData(form);
+  const editId = formData.get('staff_id');
+  const endpoint = editId ? '/crm/api/staff/update' : '/crm/api/staff/create';
   const btn = form.querySelector('button[type="submit"]');
   btn.disabled = true;
 
   try {
-    const res = await fetch('/crm/api/staff/create', { method: 'POST', body: formData });
+    const res = await fetch(endpoint, { method: 'POST', body: formData });
     const data = await res.json();
     if (data.success) {
-      showToast('Staff member registered successfully!', 'success');
+      showToast(editId ? 'Staff member updated!' : 'Staff member registered successfully!', 'success');
       closeModal('modalAddStaff');
       setTimeout(() => location.reload(), 600);
     } else {
-      showToast(data.error || 'Failed to add staff', 'danger');
+      showToast(data.error || 'Failed to save staff', 'danger');
     }
   } catch (err) {
-    showToast('Network error registering staff', 'danger');
+    showToast('Network error saving staff', 'danger');
   } finally {
     btn.disabled = false;
+  }
+}
+
+function openEditStaffModal(s) {
+  const form = document.getElementById('formAddStaff');
+  if (!form) return;
+  document.getElementById('editStaffIdField').value = s.id || '';
+  form.querySelector('[name="name"]').value = s.name || '';
+  form.querySelector('[name="role"]').value = s.role || '';
+  form.querySelector('[name="phone"]').value = s.phone || '';
+  form.querySelector('[name="email"]').value = s.email || '';
+  form.querySelector('[name="base_salary"]').value = s.base_salary || 0;
+  form.querySelector('[name="incentive_per_job"]').value = s.incentive_per_job || 0;
+  form.querySelector('[name="status"]').value = s.status || 'ACTIVE';
+  openModal('modalAddStaff');
+}
+
+async function deleteStaffMember(id, name) {
+  if (!confirm(`Remove "${name}" from the Workshop Team?`)) return;
+  const fd = new FormData();
+  fd.append('staff_id', id);
+  try {
+    const res = await fetch('/crm/api/staff/delete', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (data.success) {
+      location.reload();
+    } else {
+      alert(data.error || 'Failed to remove staff member');
+    }
+  } catch (err) {
+    alert('Network error removing staff member');
   }
 }
 

@@ -151,8 +151,8 @@
           </div>
           <div class="crm-form-row">
             <div class="crm-form-group">
-              <label class="crm-label">Initial Stock Qty *</label>
-              <input type="number" step="0.1" name="current_stock" class="crm-input" placeholder="0" required>
+              <label class="crm-label">Initial Stock Qty (Whole Units) *</label>
+              <input type="number" step="1" min="0" name="current_stock" class="crm-input" placeholder="0" oninput="this.value=this.value.replace(/[^0-9]/g,'')" required>
             </div>
             <div class="crm-form-group">
               <label class="crm-label">Unit of Measure *</label>
@@ -166,7 +166,7 @@
             </div>
             <div class="crm-form-group">
               <label class="crm-label">Min Alert Threshold *</label>
-              <input type="number" step="0.1" name="min_stock_alert" class="crm-input" value="2" required>
+              <input type="number" step="1" min="0" name="min_stock_alert" class="crm-input" value="2" oninput="this.value=this.value.replace(/[^0-9]/g,'')" required>
             </div>
           </div>
           <div class="crm-form-row">
@@ -239,7 +239,7 @@
             <div class="crm-form-group">
               <label class="crm-label">Quantity to Decline *</label>
               <div class="crm-input-addon-group">
-                <input type="number" step="0.1" min="0.1" name="quantity" id="declineQtyInput" class="crm-input" placeholder="0.0" required oninput="calculateDeclineLoss()">
+                <input type="number" step="1" min="1" name="quantity" id="declineQtyInput" class="crm-input" placeholder="1" required oninput="this.value=this.value.replace(/[^0-9]/g,'');calculateDeclineLoss()">
                 <span class="crm-input-addon" id="declineUnitLabel">Units</span>
               </div>
             </div>
@@ -307,8 +307,8 @@
           </div>
           <div class="crm-form-row">
             <div class="crm-form-group">
-              <label class="crm-label">Received Quantity *</label>
-              <input type="number" step="0.1" min="0.1" name="quantity" class="crm-input" placeholder="0.0" required>
+              <label class="crm-label">Received Quantity (Whole Units) *</label>
+              <input type="number" step="1" min="1" name="quantity" class="crm-input" placeholder="1" oninput="this.value=this.value.replace(/[^0-9]/g,'')" required>
             </div>
             <div class="crm-form-group">
               <label class="crm-label">Unit Purchase Cost (₹) *</label>
