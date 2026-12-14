@@ -1,8 +1,17 @@
 import { checkConnection } from '../db.js';
 import { migrationStatus } from '../db/migrator.js';
+import { crmState } from '../startup.js';
 
+/**
+ * status:
+ *   healthy   start-up complete, database connected, schema up to date
+ *   starting  start-up still running (initializing / waiting_for_database / migrations_pending)
+ *   failed    start-up failed (details in the runtime log only)
+ *   degraded  start-up completed earlier but the database is not reachable now
+ */
 export async function getHealth(req, res, next) {
   try {
+    const { phase } = crmState();
     const isDbConnected = await checkConnection();
     let schema = 'unknown';
     if (isDbConnected) {
@@ -13,10 +22,15 @@ export async function getHealth(req, res, next) {
         schema = 'error';
       }
     }
+    let status;
+    if (phase === 'failed') status = 'failed';
+    else if (phase !== 'ready') status = 'starting';
+    else status = isDbConnected && schema === 'up_to_date' ? 'healthy' : 'degraded';
     res.json({
       ok: true,
       data: {
-        status: isDbConnected ? 'healthy' : 'degraded',
+        status,
+        startup: phase,
         timestamp: new Date().toISOString(),
         service: 'The Drive Clinic API',
         database: isDbConnected ? 'connected' : 'disconnected',

@@ -30,6 +30,9 @@ export async function resetDatabase() {
   await conn.query('SET FOREIGN_KEY_CHECKS = 1');
   await conn.end();
   await migrateUp({ log: () => {} });
+  // Same start-up path as production: marks the CRM ready for the readiness guard.
+  const { initCrm } = await import('../api/src/startup.js');
+  await initCrm(() => {});
 }
 
 export const OWNER = { email: 'owner@test.local', password: 'OwnerPass12345' };

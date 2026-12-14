@@ -9,6 +9,7 @@ import { env } from './config/env.js';
 import routes from './routes/index.js';
 import crmRoutes from './routes/crm.routes.js';
 import { errorHandler } from './middleware/error.middleware.js';
+import { requireCrmReady, requireCrmReadyExceptHealth } from './middleware/readiness.middleware.js';
 import { generalLimiter, writeLimiter } from './middleware/rateLimiter.middleware.js';
 import { notify } from './services/notify.service.js';
 import { insertLead, newLeadId, nowLabel } from './crm/website.service.js';
@@ -34,6 +35,9 @@ app.use(
 // rate limit sized for several staff devices polling from one studio IP.
 // ---------------------------------------------------------------------------
 const crmLimiter = rateLimit({ windowMs: 15 * 60 * 1000, limit: 3000, standardHeaders: 'draft-7', legacyHeaders: false });
+// Until start-up (database check + migrations) is complete, every API call except
+// /api/health gets 503; website pages are unaffected.
+app.use('/api', requireCrmReadyExceptHealth);
 app.use('/api/crm', crmLimiter, crmRoutes);
 
 // ---------------------------------------------------------------------------
@@ -54,7 +58,7 @@ app.use('/api', generalLimiter);
 app.use('/api', routes);
 
 // Website membership enquiry form (public page posts here) → CRM lead.
-app.post('/crm/api/memberships/create', publicCors, writeLimiter, async (req, res) => {
+app.post('/crm/api/memberships/create', publicCors, requireCrmReady, writeLimiter, async (req, res) => {
   const body = req.body || {};
   const name = String(body.customer_name || body.name || '').trim().slice(0, 160);
   const phone = String(body.phone || '').replace(/[^0-9+]/g, '').slice(0, 20);
