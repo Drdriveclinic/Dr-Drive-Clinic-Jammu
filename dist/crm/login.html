@@ -601,7 +601,8 @@
     }
 
     @media print {
-      body, html {
+      html body.crm-body, body, html {
+        min-height: 0 !important;
         background: #ffffff !important;
         color: #0f172a !important;
         margin: 0 !important;
@@ -683,12 +684,12 @@
       <form id="crmLoginForm" onsubmit="handleCrmLogin(event); return false;" class="crm-login-form">
         <div class="crm-form-group" style="margin-bottom:14px;">
           <label class="crm-label">Email address</label>
-          <input type="email" id="loginEmailInput" class="crm-input" placeholder="care@thedriveclinic.com" required style="width:100%; height:40px; padding:0 12px;">
+          <input type="email" id="loginEmailInput" class="crm-input" placeholder="you@thedriveclinic.com" autocomplete="username" required style="width:100%; height:40px; padding:0 12px;">
         </div>
 
         <div class="crm-form-group" style="margin-bottom:20px;">
           <label class="crm-label">Password</label>
-          <input type="password" id="loginPassInput" class="crm-input" placeholder="Enter password" required style="width:100%; height:40px; padding:0 12px;">
+          <input type="password" id="loginPassInput" class="crm-input" placeholder="Enter password" autocomplete="current-password" required style="width:100%; height:40px; padding:0 12px;">
         </div>
 
         <button type="submit" id="crmLoginSubmitBtn" class="crm-primary-btn" style="width:100%; height:40px; font-size:13.5px;">
@@ -813,6 +814,12 @@
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"></rect><path d="M8 10V7a4 4 0 018 0v3"></path></svg>
           <span>Staff access</span>
         </a>
+
+        <a href="#recovery" id="navRecoveryLink" class="crm-nav-link" onclick="switchCrmTab('recovery', this)" style="display:none;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"></path><path d="M3 3v5h5"></path><path d="M12 7v5l3 3"></path></svg>
+          <span style="flex:1;">Data recovery</span>
+          <span class="crm-nav-badge" id="badgeRecoveryPending" style="display:none; font-size:11px; font-weight:600; background:#B45309; color:#FFFFFF; border-radius:10px; padding:2px 8px; line-height:1.3;">0</span>
+        </a>
       </nav>
 
       <!-- USER PROFILE & SIGN OUT -->
@@ -861,6 +868,9 @@
       <span id="crmViewSubtitle" style="display:none;"></span>
 
       <div class="crm-workspace-pad" style="padding:28px; display:flex; flex-direction:column; gap:20px; flex:1;">
+
+        <!-- OLD BROWSER-ONLY DATA DETECTED ON THIS DEVICE -->
+        <div id="crmDeviceDataBanner" class="no-print" role="alert" style="display:none; background:#FFFBEB; border:1px solid #FCD34D; color:#78350F; border-radius:10px; padding:14px 16px; font-size:13px; line-height:1.5;"></div>
 
         <!-- TAB 1: STUDIO OVERVIEW & BAYS -->
         <section id="tab-overview" class="crm-tab-pane">
@@ -1626,6 +1636,15 @@
               </div>
             </div>
           </div>
+        </section>
+
+        <!-- DATA RECOVERY & RECONCILIATION (owner / studio manager) -->
+        <section id="tab-recovery" class="crm-tab-pane" style="display:none;">
+          <div class="crm-page-head" style="margin-bottom:12px;">
+            <h2 style="margin:0; font-size:18px; font-weight:700; color:#0F172A;">Device data recovery</h2>
+            <p style="margin:4px 0 0; font-size:13px; color:#64748B;">Records saved only in a browser by the old CRM are uploaded here and reviewed before anything is added to the studio database. Server records are never overwritten automatically.</p>
+          </div>
+          <div id="recoveryPanel" style="display:flex; flex-direction:column; gap:14px;"></div>
         </section>
 
       </div>
@@ -2693,7 +2712,7 @@
           <div class="crm-form-row">
             <div class="crm-form-group">
               <label class="crm-label">Login Password *</label>
-              <input type="text" id="newUserPass" class="crm-input" placeholder="Assign password (min 6 chars)" minlength="6" required>
+              <input type="password" id="newUserPass" class="crm-input" placeholder="Assign password (min 10 chars, letters + numbers)" minlength="10" autocomplete="new-password" required>
             </div>
             <div class="crm-form-group">
               <label class="crm-label">Role & Permissions *</label>
@@ -2737,180 +2756,480 @@
     staff: [],
     salaryPayouts: [],
     campaigns: [],
-    users: [
-      {
-        id: 'master-owner',
-        name: 'The Drive Clinic Owner',
-        email: 'care@thedriveclinic.com',
-        role: 'Master Administrator',
-        access_level: 'Full Superadmin Access',
-        status: 'ACTIVE',
-        created_at: '2026-10-01',
-        isMaster: true
-      }
-    ]
+    users: []
   };
 
   function hasExplicitQuoteValue(val) {
     return val !== undefined && val !== null && String(val).trim() !== '' && !Number.isNaN(Number(val));
   }
 
-  // State initialization with localStorage fallback and migration purge
+  // The in-memory state starts empty and is filled from the studio database
+  // after sign-in (CrmStore.loadAll). Business data is never read from or
+  // written to browser storage.
   function getCrmState() {
-    try {
-      const saved = localStorage.getItem('tdc_crm_master_state');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        // One-time complete purge of all dummy and pre-added CRM records
-        if (!parsed._migration_v2026_12_08_purge_all_dummy) {
-          parsed.leads = [];
-          parsed.jobCards = [];
-          parsed.inventory = [];
-          parsed.membershipPlans = [];
-          parsed.memberships = [];
-          parsed.invoices = [];
-          parsed.customers = [];
-          parsed.warranties = [];
-          parsed.expenses = [];
-          parsed.staff = [];
-          parsed.salaryPayouts = [];
-          parsed.campaigns = [];
-          try {
-            localStorage.removeItem('tdc_crm_leads');
-            localStorage.removeItem('tdc_crm_memberships');
-          } catch (e) {}
-          parsed._migration_v2026_12_08 = true;
-          parsed._migration_v2026_12_08_purge_all_dummy = true;
-          if (!parsed.users || !Array.isArray(parsed.users) || parsed.users.length === 0) {
-            parsed.users = JSON.parse(JSON.stringify(DEFAULT_STATE.users));
-          }
-          localStorage.setItem('tdc_crm_master_state', JSON.stringify(parsed));
-          return parsed;
-        }
-        if (!Array.isArray(parsed.inventory)) parsed.inventory = [];
-        parsed.inventory.forEach(it => {
-          it.stock = Math.max(0, Math.round(Number(it.stock) || 0));
-        });
-        if (!Array.isArray(parsed.membershipPlans)) parsed.membershipPlans = [];
-        if (!Array.isArray(parsed.memberships)) parsed.memberships = [];
-        if (!Array.isArray(parsed.staff)) parsed.staff = [];
-        if (!Array.isArray(parsed.salaryPayouts)) parsed.salaryPayouts = [];
-        if (!Array.isArray(parsed.invoices)) parsed.invoices = [];
-        if (!Array.isArray(parsed.customers)) parsed.customers = [];
-        if (!Array.isArray(parsed.warranties)) parsed.warranties = [];
-        if (!Array.isArray(parsed.expenses)) parsed.expenses = [];
-        if (!Array.isArray(parsed.campaigns)) parsed.campaigns = [];
-        if (!parsed.users || !Array.isArray(parsed.users) || parsed.users.length === 0) {
-          parsed.users = JSON.parse(JSON.stringify(DEFAULT_STATE.users));
-        }
-        return parsed;
-      }
-    } catch(e){}
     return JSON.parse(JSON.stringify(DEFAULT_STATE));
   }
 
+  // Renders immediately, then saves the changed records to the server.
+  // Resolves true only after the database has committed the change.
   function saveCrmState(state) {
-    localStorage.setItem('tdc_crm_master_state', JSON.stringify(state));
     renderAllCrmTables();
+    return CrmStore.flush({ user: true });
   }
 
   let state = getCrmState();
 
-  // Authentication check
-  function checkAuth() {
-    const user = sessionStorage.getItem('tdc_crm_logged_user');
+  // =========================================================================
+  // CENTRAL DATA STORE — every record lives in the studio database.
+  // The browser keeps only an in-memory copy. Nothing business-related is
+  // written to localStorage/sessionStorage. Writes are sent as versioned
+  // operations; another device's change is never silently overwritten.
+  // =========================================================================
+  const CrmStore = (function () {
+    const COLLECTIONS = ['leads', 'jobCards', 'inventory', 'membershipPlans', 'memberships', 'invoices', 'customers', 'warranties', 'expenses', 'staff', 'salaryPayouts', 'campaigns'];
+    const server = {};   // collection -> Map(id -> { version, canon })
+    let cursor = 0;
+    let me = null;
+    let loaded = false;
+    let inflight = null;
+    let queuedFlush = null;
+    let pendingStockOps = [];
+    let pollTimer = null;
+    let lastSyncAt = null;
+    let online = true;
+
+    function api(method, path, body, extraHeaders) {
+      const opts = { method, credentials: 'same-origin', headers: Object.assign({ 'X-TDC-CRM': '1', 'Accept': 'application/json' }, extraHeaders || {}), cache: 'no-store' };
+      if (body !== undefined) { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(body); }
+      return fetch('/api/crm' + path, opts).then(async (res) => {
+        let json = null;
+        try { json = await res.json(); } catch (e) {}
+        if (!res.ok || !json || json.ok === false) {
+          const err = new Error((json && json.error && json.error.message) || ('Server error (' + res.status + ')'));
+          err.status = res.status;
+          err.code = json && json.error && json.error.code;
+          err.details = json && json.error && json.error.details;
+          throw err;
+        }
+        return json.data;
+      }, (netErr) => {
+        const err = new Error('Cannot reach the studio server. Check the internet connection.');
+        err.status = 0; err.code = 'NETWORK';
+        throw err;
+      });
+    }
+
+    function randomKey() {
+      if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+      const b = new Uint8Array(16); crypto.getRandomValues(b);
+      return Array.from(b, (x) => x.toString(16).padStart(2, '0')).join('');
+    }
+    // A lost response or a server hiccup must not turn into a second transaction:
+    // the identical request is re-sent with the identical Idempotency-Key, and the
+    // server returns the original result if the first attempt had committed.
+    function isTransient(err) {
+      return err && (err.code === 'NETWORK' || err.status >= 500 || err.code === 'IDEMPOTENCY_IN_PROGRESS');
+    }
+    async function apiIdempotent(method, path, body, key) {
+      const delays = [400, 1200, 3000];
+      for (let attempt = 0; ; attempt++) {
+        try {
+          return await api(method, path, body, { 'Idempotency-Key': key });
+        } catch (err) {
+          if (!isTransient(err) || attempt >= delays.length) throw err;
+          await new Promise((r) => setTimeout(r, delays[attempt]));
+        }
+      }
+    }
+
+    function canonical(coll, rec) {
+      if (coll === 'inventory') { const c = Object.assign({}, rec); delete c.stock; return JSON.stringify(c); }
+      return JSON.stringify(rec);
+    }
+    function recKey(r) { return (r && r.id !== undefined && r.id !== null && r.id !== '') ? String(r.id) : null; }
+    function newId(prefix) { return (prefix || 'R') + '-' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 6).toUpperCase(); }
+
+    function remember(coll, rec, version) {
+      if (!server[coll]) server[coll] = new Map();
+      server[coll].set(String(rec.id), { version: version, canon: canonical(coll, rec) });
+    }
+
+    function setStatus(text, tone) {
+      let el = document.getElementById('crmSyncStatus');
+      if (!el) {
+        const host = document.querySelector('.crm-topbar') || document.getElementById('crmAppShell');
+        if (!host) return;
+        el = document.createElement('div');
+        el.id = 'crmSyncStatus';
+        el.setAttribute('role', 'status');
+        el.style.cssText = 'font-size:11.5px;font-weight:600;padding:4px 10px;border-radius:999px;white-space:nowrap;margin-left:8px;';
+        host.appendChild(el);
+      }
+      const tones = { ok: ['#ECFDF5', '#047857'], busy: ['#EFF6FF', '#1D4ED8'], warn: ['#FEF2F2', '#B91C1C'] };
+      const t = tones[tone] || tones.ok;
+      el.style.background = t[0]; el.style.color = t[1];
+      el.textContent = text;
+    }
+    function markSynced() {
+      lastSyncAt = new Date();
+      online = true;
+      setStatus('● Synced ' + lastSyncAt.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' }), 'ok');
+    }
+
+    function applyFullState(data) {
+      cursor = data.cursor || 0;
+      me = data.me || me;
+      COLLECTIONS.forEach((c) => {
+        server[c] = new Map();
+        const rows = (data.collections && data.collections[c]) || [];
+        state[c] = rows.map((r) => { remember(c, r.data, r.version); return r.data; });
+      });
+      state.users = data.users || [];
+      loaded = true;
+    }
+
+    async function loadAll() {
+      setStatus('Loading studio data…', 'busy');
+      const data = await api('GET', '/state');
+      applyFullState(data);
+      markSynced();
+      return data;
+    }
+
+    function computeOps() {
+      const ups = [];
+      const dels = [];
+      COLLECTIONS.forEach((c) => {
+        const list = Array.isArray(state[c]) ? state[c] : (state[c] = []);
+        const known = server[c] || (server[c] = new Map());
+        const seen = new Set();
+        list.forEach((rec) => {
+          if (!rec || typeof rec !== 'object') return;
+          if (!recKey(rec)) rec.id = newId(c.slice(0, 3).toUpperCase());
+          const id = String(rec.id);
+          if (seen.has(id)) return;
+          seen.add(id);
+          const s = known.get(id);
+          const canon = canonical(c, rec);
+          if (!s) ups.push({ op: 'upsert', collection: c, id, version: 0, data: JSON.parse(JSON.stringify(rec)), _canon: canon });
+          else if (s.canon !== canon) ups.push({ op: 'upsert', collection: c, id, version: s.version, data: JSON.parse(JSON.stringify(rec)), _canon: canon });
+        });
+        known.forEach((s, id) => { if (!seen.has(id)) dels.push({ op: 'delete', collection: c, id, version: s.version }); });
+      });
+      // Creates/updates first, then atomic stock movements, then deletions.
+      return ups.concat(pendingStockOps, dels);
+    }
+
+    function applyResults(results) {
+      (results || []).forEach((r) => {
+        const map = server[r.collection] || (server[r.collection] = new Map());
+        if (r.deleted) { map.delete(String(r.id)); return; }
+        remember(r.collection, r.data, r.version);
+        if (r.collection === 'inventory') {
+          const local = (state.inventory || []).find((i) => String(i.id) === String(r.id));
+          if (local) local.stock = r.data.stock;
+        }
+      });
+    }
+
+    async function doFlush(opts) {
+      if (!loaded) return true;
+      const ops = computeOps();
+      if (!ops.length) return true;
+      const sentStockOps = pendingStockOps;
+      pendingStockOps = [];
+      setStatus('Saving…', 'busy');
+      try {
+        const body = { ops: ops.map((o) => { const c = Object.assign({}, o); delete c._canon; return c; }) };
+        const data = await apiIdempotent('POST', '/sync', body, 'sync-' + randomKey());
+        applyResults(data.results);
+        markSynced();
+        renderAllCrmTables();
+        return true;
+      } catch (err) {
+        if (err.status === 401) { onSignedOut(); return false; }
+        // The change was NOT saved. Restore the true server state so the screen never shows unsaved data.
+        try { await loadAll(); } catch (e) { setStatus('⚠ Offline — not saved', 'warn'); online = false; }
+        renderAllCrmTables();
+        if (opts && opts.user) {
+          const why = err.code === 'NETWORK' ? err.message
+            : (err.status === 409 ? err.message + '\n\nThe latest data from the server has been loaded. Please check and repeat your action if still needed.' : err.message);
+          alert('⚠️ Your change was NOT saved.\n\n' + why);
+        } else {
+          console.warn('[CRM] background save skipped:', err.message, sentStockOps.length ? '(stock ops dropped)' : '');
+        }
+        return false;
+      }
+    }
+
+    function flush(opts) {
+      if (inflight) {
+        // Coalesce: run once more after the current request finishes.
+        if (!queuedFlush) queuedFlush = inflight.then(() => { queuedFlush = null; return flush(opts); });
+        return queuedFlush;
+      }
+      inflight = doFlush(opts).finally(() => { inflight = null; });
+      return inflight;
+    }
+
+    function mergeRecord(coll, change) {
+      const list = Array.isArray(state[coll]) ? state[coll] : (state[coll] = []);
+      const idx = list.findIndex((r) => r && String(r.id) === String(change.id));
+      const map = server[coll] || (server[coll] = new Map());
+      if (change.deleted) {
+        if (idx >= 0) list.splice(idx, 1);
+        map.delete(String(change.id));
+        return;
+      }
+      remember(coll, change.data, change.version);
+      if (idx >= 0) list[idx] = change.data;
+      else if (['inventory', 'staff', 'membershipPlans'].includes(coll)) list.push(change.data);
+      else list.unshift(change.data);
+    }
+
+    async function pull(manual) {
+      if (!loaded || inflight) return false;
+      try {
+        const data = await api('GET', '/changes?since=' + encodeURIComponent(cursor));
+        if (inflight) return false; // a local save started meanwhile; next poll will catch up
+        let changed = 0;
+        Object.keys(data.changes || {}).forEach((coll) => {
+          (data.changes[coll] || []).forEach((ch) => { mergeRecord(coll, ch); changed++; });
+        });
+        cursor = data.cursor;
+        markSynced();
+        if (changed) {
+          renderAllCrmTables();
+          flush({ user: false }); // persist any derived records the render produced
+        }
+        if (manual) alert('✓ CRM synchronized with the studio database (' + changed + ' update' + (changed === 1 ? '' : 's') + ').');
+        return true;
+      } catch (err) {
+        if (err.status === 401) { onSignedOut(); return false; }
+        setStatus('⚠ Offline — retrying', 'warn');
+        online = false;
+        if (manual) alert('⚠️ ' + err.message);
+        return false;
+      }
+    }
+
+    function startPolling() {
+      stopPolling();
+      pollTimer = setInterval(() => { if (document.visibilityState === 'visible') pull(false); }, 15000);
+    }
+    function stopPolling() { if (pollTimer) clearInterval(pollTimer); pollTimer = null; }
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') pull(false); });
+    window.addEventListener('focus', () => pull(false));
+    window.addEventListener('online', () => pull(false));
+    window.addEventListener('beforeunload', (e) => {
+      if (inflight || pendingStockOps.length) { e.preventDefault(); e.returnValue = ''; }
+    });
+
+    function onSignedOut() {
+      stopPolling();
+      loaded = false;
+      me = null;
+      COLLECTIONS.forEach((c) => { state[c] = []; server[c] = new Map(); });
+      state.users = [];
+      pendingStockOps = [];
+      showLoginScreen('Your session has ended. Please sign in again.');
+    }
+
+    // Atomic stock movement (+ or −). Applied locally for instant feedback;
+    // the server applies it under a row lock and rejects it if stock would go negative.
+    function adjustStock(itemId, delta, reason, refType, refId) {
+      const item = (state.inventory || []).find((i) => String(i.id) === String(itemId));
+      const d = Math.round(Number(delta) || 0);
+      if (!item || !d) return false;
+      item.stock = Math.max(0, Math.round(Number(item.stock) || 0) + d);
+      const op = { op: 'adjust_stock', id: String(item.id), delta: d, reason: reason || (d > 0 ? 'STOCK_IN' : 'USE') };
+      if (refType) op.ref_type = String(refType).slice(0, 32);
+      if (refId) op.ref_id = String(refId).slice(0, 80);
+      pendingStockOps.push(op);
+      return true;
+    }
+    function setStock(itemId, value) {
+      const item = (state.inventory || []).find((i) => String(i.id) === String(itemId));
+      const v = Math.max(0, Math.round(Number(value) || 0));
+      if (!item) return false;
+      if (Math.round(Number(item.stock) || 0) === v) return true;
+      item.stock = v;
+      pendingStockOps.push({ op: 'set_stock', id: String(item.id), value: v, reason: 'MANUAL_SET' });
+      return true;
+    }
+
+    const NUMBER_OWNER = {
+      invoice: ['invoices', 'id'], job_card: ['jobCards', 'id'],
+      warranty: ['warranties', 'cert_no'], membership: ['memberships', 'member_no']
+    };
+    function numberInUse(kind, number) {
+      const own = NUMBER_OWNER[kind];
+      if (!own) return false;
+      return (state[own[0]] || []).some((r) => r && String(r[own[1]]) === String(number));
+    }
+    // actionKey identifies ONE user action (a form submission, a lead conversion).
+    // Retrying that action returns the same number, so failed attempts leave no gaps
+    // and a retried request can never produce a second number for the same action.
+    async function nextNumber(kind, actionKey) {
+      try {
+        let key = 'num-' + kind + '-' + (actionKey || randomKey());
+        let data = await apiIdempotent('POST', '/numbers/' + kind, undefined, key);
+        if (numberInUse(kind, data.number)) {
+          // That action already produced a saved record: this is a new action.
+          if (window.CrmActions) CrmActions.renew(actionKey);
+          data = await apiIdempotent('POST', '/numbers/' + kind, undefined, 'num-' + kind + '-' + randomKey());
+        }
+        return data.number;
+      } catch (err) {
+        alert('⚠️ Could not get a document number from the server, nothing was created.\n\n' + err.message);
+        return null;
+      }
+    }
+
+    return {
+      api, loadAll, flush, pull, startPolling, stopPolling, adjustStock, setStock, nextNumber, onSignedOut, randomKey,
+      get me() { return me; }, set me(v) { me = v; },
+      get loaded() { return loaded; }
+    };
+  })();
+  window.CrmStore = CrmStore;
+
+  // ------------------------------------------- one user action = one result ---
+  // guard(): while a handler is running for a given form/record, further calls
+  // (double click, double tap, Enter pressed twice) are ignored and the form's
+  // submit buttons are disabled. keyFor(): a stable key for the action, kept on the
+  // form until it is reset, so a retry after a failure reuses the same number.
+  const CrmActions = (function () {
+    const running = new Set();
+    const pageNonce = CrmStore.randomKey().slice(0, 12);
+    const formOf = (src) => (src && typeof src === 'object' && src.target && src.target.tagName === 'FORM') ? src.target : null;
+    function keyFor(src) {
+      const form = formOf(src);
+      if (form) {
+        if (!form.dataset.idemKey) {
+          form.dataset.idemKey = CrmStore.randomKey();
+          form.addEventListener('reset', () => { delete form.dataset.idemKey; }, { once: true });
+        }
+        return form.dataset.idemKey;
+      }
+      return 'act-' + String(src).replace(/[^A-Za-z0-9:_.-]/g, '_').slice(0, 60) + '-' + pageNonce;
+    }
+    function renew(key) {
+      document.querySelectorAll('form[data-idem-key]').forEach((f) => { if (f.dataset.idemKey === key) f.dataset.idemKey = CrmStore.randomKey(); });
+    }
+    function guard(name) {
+      const original = window[name];
+      if (typeof original !== 'function' || original.__guarded) return;
+      const wrapped = function (...args) {
+        const first = args[0];
+        const isEvent = first && typeof first === 'object' && typeof first.preventDefault === 'function';
+        const scope = isEvent ? name : name + ':' + String(first);
+        if (running.has(scope)) {
+          if (isEvent) first.preventDefault();
+          return Promise.resolve(false);
+        }
+        running.add(scope);
+        const form = isEvent ? formOf(first) : null;
+        const buttons = form ? Array.from(form.querySelectorAll('button[type="submit"], input[type="submit"], button:not([type])')) : [];
+        const was = buttons.map((b) => b.disabled);
+        buttons.forEach((b) => { b.disabled = true; });
+        const release = () => { running.delete(scope); buttons.forEach((b, i) => { b.disabled = was[i]; }); };
+        let out;
+        try { out = original.apply(this, args); } catch (err) { release(); throw err; }
+        return Promise.resolve(out).finally(release);
+      };
+      wrapped.__guarded = true;
+      window[name] = wrapped;
+    }
+    return { keyFor, renew, guard, get running() { return Array.from(running); } };
+  })();
+  window.CrmActions = CrmActions;
+
+  // ------------------------------------------------------------ sign-in ---
+  function showLoginScreen(message) {
     const loginScreen = document.getElementById('crmLoginScreen');
     const appShell = document.getElementById('crmAppShell');
-
-    if (user) {
-      if (loginScreen) {
-        loginScreen.classList.add('crm-login-hidden');
-        loginScreen.style.setProperty('display', 'none', 'important');
-      }
-      if (appShell) {
-        appShell.style.setProperty('display', 'block', 'important');
-      }
-      try {
-        const u = JSON.parse(user);
-        const displayName = u.name || 'Studio Owner';
-        const nameEl = document.getElementById('crmUserName');
-        if (nameEl) nameEl.textContent = displayName === 'The Drive Clinic Owner' ? 'Studio Owner' : displayName;
-        const roleEl = document.getElementById('crmUserRole');
-        if (roleEl) roleEl.textContent = (u.role && u.role !== 'Master Administrator') ? u.role : 'Admin';
-        const avEl = document.getElementById('crmUserAvatar');
-        if (avEl) {
-          const shortName = displayName === 'The Drive Clinic Owner' ? 'Studio Owner' : displayName;
-          const initials = shortName.split(/\s+/).map(w => w[0] || '').join('').slice(0, 2).toUpperCase() || 'OW';
-          avEl.textContent = initials;
-        }
-      } catch(e){}
-      renderAllCrmTables();
-    } else {
-      if (loginScreen) {
-        loginScreen.classList.remove('crm-login-hidden');
-        loginScreen.style.setProperty('display', 'flex', 'important');
-      }
-      if (appShell) {
-        appShell.style.setProperty('display', 'none', 'important');
-      }
+    if (appShell) appShell.style.display = 'none';
+    if (loginScreen) {
+      loginScreen.classList.remove('crm-login-hidden');
+      loginScreen.style.setProperty('display', 'flex', 'important');
+    }
+    const errBox = document.getElementById('loginErrorBox');
+    if (errBox) {
+      errBox.textContent = message || '';
+      errBox.style.display = message ? 'block' : 'none';
     }
   }
 
-  window.handleCrmLogin = function(e) {
+  function showAppShell(u) {
+    const loginScreen = document.getElementById('crmLoginScreen');
+    const appShell = document.getElementById('crmAppShell');
+    if (loginScreen) {
+      loginScreen.classList.add('crm-login-hidden');
+      loginScreen.style.setProperty('display', 'none', 'important');
+    }
+    // Plain (non-!important) display so the print stylesheet can hide the shell.
+    if (appShell) appShell.style.display = 'block';
+    const displayName = (u && u.name) || 'Studio Owner';
+    const shortName = displayName === 'The Drive Clinic Owner' ? 'Studio Owner' : displayName;
+    const nameEl = document.getElementById('crmUserName');
+    if (nameEl) nameEl.textContent = shortName;
+    const roleEl = document.getElementById('crmUserRole');
+    if (roleEl) roleEl.textContent = (u && u.role && u.role !== 'Master Administrator') ? u.role : 'Admin';
+    const avEl = document.getElementById('crmUserAvatar');
+    if (avEl) avEl.textContent = shortName.split(/\s+/).map(w => w[0] || '').join('').slice(0, 2).toUpperCase() || 'OW';
+  }
+
+  async function enterWorkspace(user) {
+    CrmStore.me = user;
+    showAppShell(user);
+    try {
+      await CrmStore.loadAll();
+    } catch (err) {
+      if (err.status === 401) { showLoginScreen(''); return; }
+      alert('⚠️ Could not load studio data from the server.\n\n' + err.message + '\n\nNothing is shown until the server can be reached.');
+    }
+    renderAllCrmTables();
+    CrmStore.flush({ user: false });
+    CrmStore.startPolling();
+    if (window.CrmRecovery) CrmRecovery.checkDevice();
+  }
+
+  // Authentication check (server session cookie)
+  async function checkAuth() {
+    try {
+      const data = await CrmStore.api('GET', '/auth/me');
+      await enterWorkspace(data.user);
+    } catch (err) {
+      showLoginScreen(err.status === 401 ? '' : err.message);
+    }
+  }
+
+  window.handleCrmLogin = async function(e) {
     if (e && e.preventDefault) e.preventDefault();
     const emailEl = document.getElementById('loginEmailInput');
     const passEl = document.getElementById('loginPassInput');
+    const btn = document.getElementById('crmLoginSubmitBtn');
     if (!emailEl || !passEl) return false;
-
-    const email = emailEl.value.trim().toLowerCase();
-    const pass = passEl.value.trim();
-
-    // 1. Strict Master Admin Check (Password strictly: Thedriveclinic@2026)
-    const isMasterEmail = ['care@thedriveclinic.com', 'owner@thedriveclinic.com', 'admin@thedriveclinic.com', 'admin', 'care', 'owner'].includes(email) || email.endsWith('@thedriveclinic.com');
-    const isMasterPassword = (pass === 'Thedriveclinic@2026');
-
-    if (isMasterEmail && isMasterPassword) {
-      sessionStorage.setItem('tdc_crm_logged_user', JSON.stringify({
-        email: email.includes('@') ? email : 'care@thedriveclinic.com',
-        name: 'The Drive Clinic Owner',
-        role: 'Master Administrator'
-      }));
+    if (btn) btn.disabled = true;
+    try {
+      const data = await CrmStore.api('POST', '/auth/login', { email: emailEl.value.trim(), password: passEl.value });
+      passEl.value = '';
       const errBox = document.getElementById('loginErrorBox');
       if (errBox) errBox.style.display = 'none';
-      checkAuth();
-      return true;
-    }
-
-    // 2. Dynamic Staff User Check (Users granted access in CRM Team Management)
-    const activeUsers = state.users || [];
-    const matchedUser = activeUsers.find(u => 
-      u.email && u.email.toLowerCase() === email && u.password === pass && u.status === 'ACTIVE'
-    );
-
-    if (matchedUser) {
-      sessionStorage.setItem('tdc_crm_logged_user', JSON.stringify({
-        email: matchedUser.email,
-        name: matchedUser.name,
-        role: matchedUser.role
-      }));
-      const errBox = document.getElementById('loginErrorBox');
-      if (errBox) errBox.style.display = 'none';
-      checkAuth();
-      return true;
-    }
-
-    // Access Denied: All other logins removed completely
-    const errBox = document.getElementById('loginErrorBox');
-    if (errBox) {
-      errBox.textContent = '⚠️ Invalid login credentials. Use master password or ask administrator for access.';
-      errBox.style.display = 'block';
+      await enterWorkspace(data.user);
+    } catch (err) {
+      showLoginScreen('⚠️ ' + err.message);
+    } finally {
+      if (btn) btn.disabled = false;
     }
     return false;
   };
 
-  window.handleCrmLogout = function() {
-    sessionStorage.removeItem('tdc_crm_logged_user');
-    checkAuth();
+  window.handleCrmLogout = async function() {
+    try { await CrmStore.api('POST', '/auth/logout', {}); } catch (e) {}
+    CrmStore.onSignedOut();
+    showLoginScreen('');
   };
 
   // Leads Pipeline Views & Controls
@@ -3013,23 +3332,7 @@
     }
 
     state.leads = state.leads.filter(l => String(l.id) !== String(id) && String(l.ref) !== String(id));
-    saveCrmState(state);
-
-    // Call server DELETE route
-    try {
-      await fetch('/api/leads/' + encodeURIComponent(id), { method: 'DELETE' });
-    } catch(err) {
-      console.warn('Backend delete lead notification:', err.message);
-    }
-
-    // Also purge from any client-cached leads
-    try {
-      const pub = JSON.parse(localStorage.getItem('tdc_crm_leads') || '[]');
-      const upd = pub.filter(l => String(l.id) !== String(id) && String(l.ref) !== String(id));
-      localStorage.setItem('tdc_crm_leads', JSON.stringify(upd));
-    } catch(e) {}
-
-    renderAllCrmTables();
+    if (!(await saveCrmState(state))) return;
   };
 
   // Tab switching
@@ -3055,7 +3358,8 @@
       'salary': ['TECHNICIANS & WORKSHOP PAYROLL', 'Detailers directory, monthly salary disbursements, commissions & WhatsApp pay advice.'],
       'revenue': ['EXECUTIVE REVENUE CRM & PROFIT LEDGER', 'Gross billing, realized collections, studio operating expenses & net profit margins.'],
       'whatsapp': ['WHATSAPP MARKETING & CAMPAIGNS HUB', 'Segmented customer broadcast campaigns with dynamic merge tags & 1-click dispatch.'],
-      'team': ['STAFF & USER ACCESS CONTROL', 'Manage studio credentials, staff logins, and grant or revoke CRM access.']
+      'team': ['STAFF & USER ACCESS CONTROL', 'Manage studio credentials, staff logins, and grant or revoke CRM access.'],
+      'recovery': ['DEVICE DATA RECOVERY', 'Upload and reconcile records saved only in browsers by the old CRM.']
     };
 
     if (titles[tabId]) {
@@ -3189,13 +3493,15 @@
     }).join('') : '<tr><td colspan="7" style="padding:32px; text-align:center; color:#64748b;">No warranties issued yet. Click "+ Issue Warranty Certificate" above to generate a PDF certificate.</td></tr>';
   }
 
-  window.handleAddWarranty = function(e) {
+  window.handleAddWarranty = async function(e) {
     e.preventDefault();
     const fd = new FormData(e.target);
     const years = Math.max(1, parseInt(fd.get('warranty_years') || '10', 10) || 10);
+    const certNo = await CrmStore.nextNumber('warranty', CrmActions.keyFor(e));
+    if (!certNo) return;
     const newW = {
       id: Date.now(),
-      cert_no: 'TDC-WR-' + new Date().getFullYear() + '-' + String(Math.floor(1000 + Math.random() * 9000)),
+      cert_no: certNo,
       customer_name: fd.get('customer_name'),
       phone: fd.get('phone'),
       vehicle_model: fd.get('vehicle_model'),
@@ -3210,19 +3516,19 @@
     };
     if (!state.warranties) state.warranties = [];
     state.warranties.unshift(newW);
-    saveCrmState(state);
+    if (!(await saveCrmState(state))) return;
     closeModal('modalAddWarranty');
     e.target.reset();
     // Immediately open the generated certificate so the user can view & download PDF
     openPrintWarrantyModal(newW.id);
   };
 
-  window.deleteWarrantyCertificate = function(id) {
+  window.deleteWarrantyCertificate = async function(id) {
     const w = (state.warranties || []).find(item => String(item.id) === String(id));
     if (!w) return;
     if (!confirm(`Delete Warranty Certificate ${w.cert_no} for ${w.customer_name}?`)) return;
     state.warranties = (state.warranties || []).filter(item => String(item.id) !== String(id));
-    saveCrmState(state);
+    if (!(await saveCrmState(state))) return;
   };
 
   window.openPrintWarrantyModal = function(id) {
@@ -3349,7 +3655,7 @@
     }
   }
 
-  window.handleAddExpense = function(e) {
+  window.handleAddExpense = async function(e) {
     e.preventDefault();
     const fd = new FormData(e.target);
     const newExp = {
@@ -3364,15 +3670,15 @@
     };
     if (!state.expenses) state.expenses = [];
     state.expenses.unshift(newExp);
-    saveCrmState(state);
+    if (!(await saveCrmState(state))) return;
     closeModal('modalAddExpense');
     e.target.reset();
   };
 
-  window.handleDeleteExpense = function(id) {
+  window.handleDeleteExpense = async function(id) {
     if (!confirm('Are you sure you want to delete this expense record?')) return;
     state.expenses = (state.expenses || []).filter(e => e.id !== id);
-    saveCrmState(state);
+    if (!(await saveCrmState(state))) return;
   };
 
   // 3. Technicians, Employee CRUD & Salary Payroll
@@ -3492,7 +3798,7 @@
     openModal('modalManageEmployee');
   };
 
-  window.handleSaveEmployee = function(e) {
+  window.handleSaveEmployee = async function(e) {
     e.preventDefault();
     const fd = new FormData(e.target);
     const editId = (fd.get('employee_id') || '').toString().trim();
@@ -3535,17 +3841,17 @@
       });
     }
 
-    saveCrmState(state);
+    if (!(await saveCrmState(state))) return;
     closeModal('modalManageEmployee');
     e.target.reset();
   };
 
-  window.deleteEmployee = function(empId) {
+  window.deleteEmployee = async function(empId) {
     const emp = (state.staff || []).find(s => String(s.id) === String(empId));
     if (!emp) return;
     if (!confirm(`Remove "${emp.name}" (${emp.role}) from the Workshop Team?`)) return;
     state.staff = (state.staff || []).filter(s => String(s.id) !== String(empId));
-    saveCrmState(state);
+    if (!(await saveCrmState(state))) return;
   };
 
   window.openSalaryPayoutModal = function(empId) {
@@ -3559,10 +3865,10 @@
     openModal('modalAddSalaryPayout');
   };
 
-  window.deleteSalaryPayout = function(id) {
+  window.deleteSalaryPayout = async function(id) {
     if (!confirm('Delete this salary payout record?')) return;
     state.salaryPayouts = (state.salaryPayouts || []).filter(p => String(p.id) !== String(id));
-    saveCrmState(state);
+    if (!(await saveCrmState(state))) return;
   };
 
   window.autoFillBaseSalary = function(name) {
@@ -3571,7 +3877,7 @@
     if (s && input) input.value = s.base_salary;
   };
 
-  window.handleAddSalaryPayout = function(e) {
+  window.handleAddSalaryPayout = async function(e) {
     e.preventDefault();
     const fd = new FormData(e.target);
     const staffName = fd.get('staff_name');
@@ -3599,7 +3905,7 @@
     };
     if (!state.salaryPayouts) state.salaryPayouts = [];
     state.salaryPayouts.unshift(newPayout);
-    saveCrmState(state);
+    if (!(await saveCrmState(state))) return;
     closeModal('modalAddSalaryPayout');
     e.target.reset();
     alert('✓ Salary payout recorded for ' + staffName);
@@ -3742,7 +4048,7 @@
     return total;
   };
 
-  window.handleCreateInvoice = function(e) {
+  window.handleCreateInvoice = async function(e) {
     e.preventDefault();
     const fd = new FormData(e.target);
     const itemNames = fd.getAll('item_name[]');
@@ -3757,9 +4063,11 @@
       grandTotal += (p * q);
       items.push({ name: itemNames[i], price: p, qty: q });
     }
+    const invoiceNo = await CrmStore.nextNumber('invoice', CrmActions.keyFor(e));
+    if (!invoiceNo) return;
 
     const newInv = {
-      id: 'INV-' + new Date().getFullYear() + '-' + String(Math.floor(100 + Math.random() * 900)),
+      id: invoiceNo,
       customer_name: fd.get('customer_name'),
       phone: fd.get('phone'),
       vehicle_model: fd.get('vehicle_model'),
@@ -3777,7 +4085,7 @@
     // Sync Customer & Vehicle
     let cust = (state.customers || []).find(c => c.phone === newInv.phone);
     if (!cust) {
-      cust = { id: Date.now(), name: newInv.customer_name, phone: newInv.phone, vehicles: [], total_spend: 0, visit_count: 0 };
+      cust = { id: 'CUST-' + Date.now() + '-' + Math.floor(100 + Math.random() * 900), name: newInv.customer_name, phone: newInv.phone, vehicles: [], total_spend: 0, visit_count: 0 };
       if (!state.customers) state.customers = [];
       state.customers.unshift(cust);
     }
@@ -3787,7 +4095,7 @@
       cust.vehicles.push({ model: newInv.vehicle_model, reg: newInv.vehicle_reg });
     }
 
-    saveCrmState(state);
+    if (!(await saveCrmState(state))) return;
     closeModal('modalCreateInvoice');
     e.target.reset();
     alert('✓ Tax Invoice ' + newInv.id + ' generated successfully!');
@@ -3802,24 +4110,24 @@
   };
 
   // 7. Memberships: Redeem & Renew Actions
-  window.handleRedeemWash = function(id) {
+  window.handleRedeemWash = async function(id) {
     const m = (state.memberships || []).find(item => item.id === id);
     if (!m) return;
     if (m.washes_remaining <= 0) {
       return alert('No wash passes remaining in this cycle.');
     }
     m.washes_remaining--;
-    saveCrmState(state);
+    if (!(await saveCrmState(state))) return;
     alert('✓ 1 Wash redeemed for ' + m.customer_name + '! (' + m.washes_remaining + ' remaining)');
   };
 
-  window.handleRenewMember = function(id) {
+  window.handleRenewMember = async function(id) {
     const m = (state.memberships || []).find(item => item.id === id);
     if (!m) return;
     m.washes_remaining = m.washes_total;
     m.status = 'ACTIVE';
     m.expiry_date = new Date(Date.now() + (m.billing_cycle === 'Annual' ? 365 : 30) * 86400000).toISOString().slice(0, 10);
-    saveCrmState(state);
+    if (!(await saveCrmState(state))) return;
     alert('✓ Membership pass renewed for ' + m.customer_name + ' until ' + m.expiry_date);
   };
 
@@ -4030,7 +4338,7 @@
     });
   }
 
-  window.handleManualAddCustomer = function(e) {
+  window.handleManualAddCustomer = async function(e) {
     if (e && e.preventDefault) e.preventDefault();
     const fd = new FormData(e.target);
     const name = String(fd.get('name') || '').trim();
@@ -4078,34 +4386,18 @@
       });
     }
 
-    // Best-effort sync with backend customer creation endpoint
-    fetch('/crm/api/customers/create', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        name,
-        phone,
-        email,
-        vehicle_model: vehicleModel,
-        vehicle_reg: vehicleReg,
-        visit_count: visitCount,
-        total_spend: totalSpend,
-        notes
-      })
-    }).catch(() => {});
-
-    saveCrmState(state);
+    if (!(await saveCrmState(state))) return;
     closeModal('modalAddCustomer');
     e.target.reset();
     alert(`✅ Customer "${name}" (${vehicleModel} - ${vehicleReg}) added to Customer & Vehicle Directory!`);
   };
 
-  window.deleteCustomerRecord = function(id) {
+  window.deleteCustomerRecord = async function(id) {
     const cust = (state.customers || []).find(c => String(c.id) === String(id));
     if (!cust) return;
     if (!confirm(`Remove "${cust.name}" from the Customer & Vehicle Directory?`)) return;
     state.customers = (state.customers || []).filter(c => String(c.id) !== String(id));
-    saveCrmState(state);
+    if (!(await saveCrmState(state))) return;
   };
 
   window.openCustomerDossier = function(id) {
@@ -4197,26 +4489,7 @@
   };
 
   function renderAllCrmTables() {
-    // Check for any public website leads saved in localStorage and merge
-    try {
-      const publicLeads = JSON.parse(localStorage.getItem('tdc_crm_leads') || '[]');
-      if (publicLeads.length) {
-        publicLeads.forEach(pl => {
-          const plId = pl.id || pl.ref;
-          if (!state.leads.some(l => String(l.id) === String(plId) || (l.ref && pl.ref && String(l.ref) === String(pl.ref)))) {
-            state.leads.unshift(pl);
-          }
-        });
-      }
-      const publicMemberships = JSON.parse(localStorage.getItem('tdc_crm_memberships') || '[]');
-      if (publicMemberships.length) {
-        publicMemberships.forEach(pm => {
-          if (!state.memberships.some(m => String(m.id) === String(pm.id))) {
-            state.memberships.unshift(pm);
-          }
-        });
-      }
-    } catch(e){}
+    // Website leads now arrive through the studio database (no browser storage).
 
     // Normalize every lead so ID and stage are guaranteed valid strings/primitives
     (state.leads || []).forEach((l, idx) => {
@@ -4879,9 +5152,7 @@
     // 7. Staff & User Access Table
     const usersTbody = document.getElementById('usersTableBody');
     if (usersTbody) {
-      if (!state.users || !Array.isArray(state.users) || state.users.length === 0) {
-        state.users = JSON.parse(JSON.stringify(DEFAULT_STATE.users));
-      }
+      if (!Array.isArray(state.users)) state.users = [];
       
       const badgeUser = document.getElementById('badgeUserCount');
       if (badgeUser) badgeUser.textContent = state.users.length;
@@ -4929,86 +5200,61 @@
     }
   }
 
-  // User Access Management Handlers
-  window.handleCreateUserAccess = function(e) {
+  // User Access Management Handlers (server-side accounts, bcrypt-hashed passwords)
+  window.handleCreateUserAccess = async function(e) {
     if (e && e.preventDefault) e.preventDefault();
     const nameEl = document.getElementById('newUserName');
     const emailEl = document.getElementById('newUserEmail');
     const passEl = document.getElementById('newUserPass');
     const roleEl = document.getElementById('newUserRole');
     if (!nameEl || !emailEl || !passEl) return;
-
     const name = nameEl.value.trim();
     const email = emailEl.value.trim().toLowerCase();
-    const password = passEl.value.trim();
-    const role = roleEl ? roleEl.value : 'Studio Staff';
-
+    const password = passEl.value;
+    const role = roleEl ? roleEl.value : 'Front Desk Executive';
     if (!name || !email || !password) {
       alert('Please fill out all required fields.');
       return;
     }
-
-    if (!state.users) state.users = [];
-
-    if (email === 'care@thedriveclinic.com' || state.users.some(u => u.email.toLowerCase() === email)) {
-      alert('A user with this email address already exists. Please assign a unique email.');
-      return;
+    try {
+      await CrmStore.api('POST', '/users', { name, email, password, role });
+      state.users = await CrmStore.api('GET', '/users');
+      renderAllCrmTables();
+      closeModal('modalAddUser');
+      nameEl.value = '';
+      emailEl.value = '';
+      passEl.value = '';
+      alert(`✓ User access granted for ${name} (${email}). They can now sign in on any device with the password you set.`);
+    } catch (err) {
+      alert('⚠️ User was NOT created.\n\n' + err.message);
     }
-
-    const newUser = {
-      id: Date.now(),
-      name,
-      email,
-      password,
-      role,
-      access_level: role.includes('Manager') ? 'Full Operations' : (role.includes('Detailer') ? 'Bay & Job Cards' : 'Standard'),
-      status: 'ACTIVE',
-      created_at: new Date().toISOString().slice(0, 10),
-      isMaster: false
-    };
-
-    state.users.push(newUser);
-    saveCrmState(state);
-    closeModal('modalAddUser');
-    nameEl.value = '';
-    emailEl.value = '';
-    passEl.value = '';
-    alert(`✓ User access granted successfully for ${name} (${email}). They can now log in using their password.`);
   };
 
-  window.deleteUserAccess = function(id) {
+  window.deleteUserAccess = async function(id) {
     const user = (state.users || []).find(u => String(u.id) === String(id));
     if (!user) return;
     if (user.isMaster) {
       alert('⚠️ Master Administrator account is protected and cannot be deleted.');
       return;
     }
-    if (!confirm(`Are you sure you want to revoke and delete access for "${user.name}" (${user.email})?\n\nThis user will immediately be blocked from logging into The Drive Clinic CRM.`)) {
+    if (!confirm(`Are you sure you want to revoke access for "${user.name}" (${user.email})?\n\nThey will be signed out on every device immediately.`)) {
       return;
     }
-    state.users = state.users.filter(u => String(u.id) !== String(id));
-    saveCrmState(state);
-    alert(`✓ Access revoked and account deleted for ${user.name}.`);
+    try {
+      await CrmStore.api('DELETE', '/users/' + encodeURIComponent(id));
+      state.users = await CrmStore.api('GET', '/users');
+      renderAllCrmTables();
+      alert(`✓ Access revoked for ${user.name}.`);
+    } catch (err) {
+      alert('⚠️ Access was NOT revoked.\n\n' + err.message);
+    }
   };
 
   // Action Handlers
-  window.updateLeadStage = function(id, stage) {
+  window.updateLeadStage = async function(id, stage) {
     const lead = state.leads.find(l => String(l.id) === String(id) || String(l.ref) === String(id));
     if (!lead) return;
     lead.stage = stage;
-
-    // Also update localStorage tdc_crm_leads if present so it doesn't revert
-    try {
-      const pub = JSON.parse(localStorage.getItem('tdc_crm_leads') || '[]');
-      let changed = false;
-      pub.forEach(pl => {
-        if (String(pl.id) === String(id) || String(pl.ref) === String(id) || (lead.ref && String(pl.ref) === String(lead.ref))) {
-          pl.stage = stage;
-          changed = true;
-        }
-      });
-      if (changed) localStorage.setItem('tdc_crm_leads', JSON.stringify(pub));
-    } catch(e) {}
 
     // If marked WON or COMPLETED, sync customer & vehicle to directory
     if (stage === 'WON' || stage === 'COMPLETED') {
@@ -5022,18 +5268,11 @@
       });
     }
 
-    saveCrmState(state);
-
-    // Sync stage update to server (both Node & PHP endpoints)
-    fetch('/crm/api/leads/status', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ lead_id: lead.id, ref: lead.ref, stage })
-    }).catch(() => {});
+    if (!(await saveCrmState(state))) return;
   };
 
   // Manual Quotation Updater for All Leads (Blank by default)
-  window.updateLeadQuotation = function(id, rawVal) {
+  window.updateLeadQuotation = async function(id, rawVal) {
     const lead = state.leads.find(l => String(l.id) === String(id) || String(l.ref) === String(id));
     if (!lead) return;
     const trimmed = rawVal === undefined || rawVal === null ? '' : String(rawVal).trim();
@@ -5047,33 +5286,15 @@
       lead.manual_quote_set = true;
     }
 
-    try {
-      const pub = JSON.parse(localStorage.getItem('tdc_crm_leads') || '[]');
-      let changed = false;
-      pub.forEach(pl => {
-        if (String(pl.id) === String(id) || String(pl.ref) === String(id) || (lead.ref && String(pl.ref) === String(lead.ref))) {
-          pl.quote_total = lead.quote_total;
-          pl.manual_quote_set = lead.manual_quote_set;
-          changed = true;
-        }
-      });
-      if (changed) localStorage.setItem('tdc_crm_leads', JSON.stringify(pub));
-    } catch(e) {}
-
-    saveCrmState(state);
-
-    fetch('/crm/api/leads/status', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ lead_id: lead.id, ref: lead.ref, stage: lead.stage || 'NEW', quote_total: lead.quote_total })
-    }).catch(() => {});
+    if (!(await saveCrmState(state))) return;
   };
 
-  window.convertLeadToJobCard = function(id) {
+  window.convertLeadToJobCard = async function(id) {
     const lead = state.leads.find(l => String(l.id) === String(id) || String(l.ref) === String(id));
     if (!lead) return;
     
-    const newJcId = 'JC-2026-0' + (40 + state.jobCards.length + 1);
+    const newJcId = await CrmStore.nextNumber('job_card', CrmActions.keyFor('convert-' + id));
+    if (!newJcId) return;
     // Keep quotation blank by default unless manually entered on the lead (never default to 35000)
     const hasManualQuote = hasExplicitQuoteValue(lead.quote_total);
     const totalAmt = hasManualQuote ? Number(lead.quote_total) : '';
@@ -5127,19 +5348,12 @@
       notes: `Active Job Card #${newJcId} (${serviceName})`
     });
 
-    // Sync stage to server
-    fetch('/crm/api/leads/status', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ lead_id: lead.id, ref: lead.ref, stage: 'WON' })
-    }).catch(() => {});
-
-    saveCrmState(state);
+    if (!(await saveCrmState(state))) return;
     alert('🎉 Lead converted to Job Card #' + newJcId + '!\n\n✓ Invoice #' + newInvId + ' created.\n✓ Client & Vehicle synced to Customer Directory.');
     switchCrmTab('job-cards', document.querySelector('a[href="#job-cards"]'));
   };
 
-  window.handleCreateJobCard = function(e) {
+  window.handleCreateJobCard = async function(e) {
     e.preventDefault();
     const fd = new FormData(e.target);
     const productId = fd.get('product_id');
@@ -5147,15 +5361,17 @@
     let itemsUsed = "Labor only";
 
     // Deduct whole-number stock if product selected
+    const newJcId = await CrmStore.nextNumber('job_card', CrmActions.keyFor(e));
+    if (!newJcId) return;
+
     if (productId && productQty > 0) {
       const prod = state.inventory.find(i => String(i.id) === String(productId));
       if (prod) {
-        prod.stock = Math.max(0, Math.round(Number(prod.stock) || 0) - productQty);
+        CrmStore.adjustStock(prod.id, -productQty, 'JOB_CARD', 'jobCard', newJcId);
         itemsUsed = `${prod.name} (${productQty} ${prod.unit})`;
       }
     }
 
-    const newJcId = 'JC-2026-0' + (40 + state.jobCards.length + 1);
     const rawTotal = (fd.get('total_amount') || '').toString().trim();
     const totalAmt = rawTotal !== '' ? Math.max(0, Math.round(Number(rawTotal) || 0)) : '';
     const paymentStatus = fd.get('payment_status') || 'UNPAID';
@@ -5205,13 +5421,13 @@
       notes: `Service: ${serviceName} (${newJcId})`
     });
 
-    saveCrmState(state);
+    if (!(await saveCrmState(state))) return;
     closeModal('modalCreateJobCard');
     e.target.reset();
     alert('✅ Job Card #' + newJcId + ' created, Invoice generated & Customer synced to Directory!');
   };
 
-  window.updateJobStatus = function(jcId, status) {
+  window.updateJobStatus = async function(jcId, status) {
     const jc = state.jobCards.find(j => String(j.id) === String(jcId));
     if (jc) {
       jc.service_status = status;
@@ -5224,11 +5440,11 @@
           notes: `Completed: ${jc.service_name} (${jc.id})`
         });
       }
-      saveCrmState(state);
+      if (!(await saveCrmState(state))) return;
     }
   };
 
-  window.updateInvoiceStatus = function(invId, status) {
+  window.updateInvoiceStatus = async function(invId, status) {
     const inv = state.invoices.find(i => String(i.id) === String(invId));
     if (inv) {
       inv.status = status;
@@ -5248,11 +5464,11 @@
           notes: `Paid Invoice #${inv.id} (${inv.service_name || 'Detailing'})`
         });
       }
-      saveCrmState(state);
+      if (!(await saveCrmState(state))) return;
     }
   };
 
-  window.markJobPaid = function(jcId) {
+  window.markJobPaid = async function(jcId) {
     const jc = state.jobCards.find(j => String(j.id) === String(jcId));
     if (jc) {
       jc.payment_status = 'PAID';
@@ -5279,12 +5495,12 @@
         notes: `Completed & Paid: ${jc.service_name} (${jc.id})`
       });
 
-      saveCrmState(state);
+      if (!(await saveCrmState(state))) return;
       alert('✓ Job Card #' + jcId + ' and linked Invoice marked as PAID and COMPLETED.\n✓ Customer & Vehicle updated in Customer Directory!');
     }
   };
 
-  window.markInvoicePaid = function(invId) {
+  window.markInvoicePaid = async function(invId) {
     const inv = state.invoices.find(i => String(i.id) === String(invId));
     if (inv) {
       inv.status = 'PAID';
@@ -5308,7 +5524,7 @@
         notes: `Paid Invoice #${inv.id} (${inv.service_name || 'Detailing'})`
       });
 
-      saveCrmState(state);
+      if (!(await saveCrmState(state))) return;
       alert('✓ Invoice #' + invId + ' marked as PAID & Customer synced to Directory.');
     }
   };
@@ -5354,7 +5570,7 @@
     }
   };
 
-  window.handleUpdateJobCard = function(e) {
+  window.handleUpdateJobCard = async function(e) {
     e.preventDefault();
     const fd = new FormData(e.target);
     const jcId = fd.get('job_id');
@@ -5368,7 +5584,7 @@
     if (prodId && prodQty > 0) {
       const prod = state.inventory.find(i => String(i.id) === String(prodId));
       if (prod) {
-        prod.stock = Math.max(0, Math.round(Number(prod.stock) || 0) - prodQty);
+        CrmStore.adjustStock(prod.id, -prodQty, 'JOB_CARD', 'jobCard', jcId);
         const itemDesc = `${prod.name} (${prodQty} ${prod.unit})`;
         jc.items_used = (jc.items_used && jc.items_used !== 'None (Labor only)' && !jc.items_used.includes('Click \'Edit\''))
           ? `${jc.items_used}, ${itemDesc}`
@@ -5424,12 +5640,12 @@
       notes: `${jc.service_name} (${jc.id})`
     });
 
-    saveCrmState(state);
+    if (!(await saveCrmState(state))) return;
     closeModal('modalEditJobCard');
     alert('✅ Job Card #' + jc.id + ' and linked Invoice updated successfully!');
   };
 
-  window.handleManualAddLead = function(e) {
+  window.handleManualAddLead = async function(e) {
     e.preventDefault();
     const fd = new FormData(e.target);
     const rawQuote = (fd.get('quote_total') || '').toString().trim();
@@ -5450,12 +5666,7 @@
       created_at: new Date().toISOString().slice(0, 16).replace('T', ' ')
     };
     state.leads.unshift(newLead);
-    saveCrmState(state);
-    fetch('/api/leads', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(newLead)
-    }).catch(() => {});
+    if (!(await saveCrmState(state))) return;
     closeModal('modalAddLead');
     e.target.reset();
   };
@@ -5486,7 +5697,7 @@
     openModal('modalAddProduct');
   };
 
-  window.handleAddInventoryProduct = function(e) {
+  window.handleAddInventoryProduct = async function(e) {
     e.preventDefault();
     const fd = new FormData(e.target);
     const editId = (fd.get('edit_product_id') || '').toString().trim();
@@ -5500,14 +5711,14 @@
         existing.sku = fd.get('sku');
         existing.name = fd.get('name');
         existing.category = fd.get('category');
-        existing.stock = wholeStock;
+        CrmStore.setStock(existing.id, wholeStock);
         existing.unit = fd.get('unit');
         existing.cost = unitCost;
         existing.price = custPrice;
       }
     } else {
       state.inventory.push({
-        id: Date.now(),
+        id: 'PRD-' + Date.now().toString(36).toUpperCase() + Math.random().toString(36).slice(2, 6).toUpperCase(),
         sku: fd.get('sku'),
         name: fd.get('name'),
         category: fd.get('category'),
@@ -5517,18 +5728,18 @@
         price: custPrice
       });
     }
-    saveCrmState(state);
+    if (!(await saveCrmState(state))) return;
     closeModal('modalAddProduct');
     e.target.reset();
     document.getElementById('editInventoryProductId').value = '';
   };
 
-  window.deleteInventoryProduct = function(id) {
+  window.deleteInventoryProduct = async function(id) {
     const prod = (state.inventory || []).find(i => String(i.id) === String(id));
     if (!prod) return;
     if (!confirm(`Delete "${prod.name}" (${prod.sku}) from Inventory?`)) return;
     state.inventory = (state.inventory || []).filter(i => String(i.id) !== String(id));
-    saveCrmState(state);
+    if (!(await saveCrmState(state))) return;
   };
 
   window.openStockInInventoryModal = function() {
@@ -5540,34 +5751,34 @@
     openModal('modalStockIn');
   };
 
-  window.handleStockInInventory = function(e) {
+  window.handleStockInInventory = async function(e) {
     e.preventDefault();
     const fd = new FormData(e.target);
     const prodId = fd.get('product_id');
     const qty = Math.max(1, parseInt(fd.get('qty') || '1', 10) || 1);
     const item = (state.inventory || []).find(i => String(i.id) === String(prodId));
     if (!item) return alert('Please select a valid product.');
-    item.stock = Math.max(0, Math.round(Number(item.stock) || 0)) + qty;
-    saveCrmState(state);
+    CrmStore.adjustStock(item.id, qty, 'STOCK_IN');
+    if (!(await saveCrmState(state))) return;
     closeModal('modalStockIn');
     e.target.reset();
   };
 
-  window.quickDeductStock = function(id, qty) {
+  window.quickDeductStock = async function(id, qty) {
     const wholeQty = Math.max(1, Math.round(Number(qty) || 1));
     const item = state.inventory.find(i => String(i.id) === String(id));
     if (item && Math.round(Number(item.stock) || 0) >= wholeQty) {
-      item.stock = Math.max(0, Math.round(Number(item.stock) || 0) - wholeQty);
-      saveCrmState(state);
+      CrmStore.adjustStock(item.id, -wholeQty, 'USE');
+      if (!(await saveCrmState(state))) return;
     }
   };
 
-  window.quickAddStock = function(id, qty) {
+  window.quickAddStock = async function(id, qty) {
     const wholeQty = Math.max(1, Math.round(Number(qty) || 1));
     const item = state.inventory.find(i => String(i.id) === String(id));
     if (item) {
-      item.stock = Math.max(0, Math.round(Number(item.stock) || 0) + wholeQty);
-      saveCrmState(state);
+      CrmStore.adjustStock(item.id, wholeQty, 'STOCK_IN');
+      if (!(await saveCrmState(state))) return;
     }
   };
 
@@ -5596,7 +5807,7 @@
     openModal('modalMembershipPlan');
   };
 
-  window.handleSaveMembershipPlan = function(e) {
+  window.handleSaveMembershipPlan = async function(e) {
     e.preventDefault();
     const fd = new FormData(e.target);
     const editId = (fd.get('plan_id') || '').toString().trim();
@@ -5638,17 +5849,17 @@
       });
     }
 
-    saveCrmState(state);
+    if (!(await saveCrmState(state))) return;
     closeModal('modalMembershipPlan');
     e.target.reset();
   };
 
-  window.deleteMembershipPlan = function(planId) {
+  window.deleteMembershipPlan = async function(planId) {
     const plan = (state.membershipPlans || []).find(p => String(p.id) === String(planId));
     if (!plan) return;
     if (!confirm(`Delete custom membership plan "${plan.name}"?`)) return;
     state.membershipPlans = (state.membershipPlans || []).filter(p => String(p.id) !== String(planId));
-    saveCrmState(state);
+    if (!(await saveCrmState(state))) return;
   };
 
   window.handleSelectCustomPlanForEnroll = function(planId) {
@@ -5679,7 +5890,7 @@
     openModal('modalEnrollMember');
   };
 
-  window.handleRedeemWash = function(id) {
+  window.handleRedeemWash = async function(id) {
     const m = (state.memberships || []).find(mem => String(mem.id) === String(id));
     if (!m) return;
     const current = m.remaining_washes !== undefined ? Number(m.remaining_washes) : Number(m.washes_remaining || 0);
@@ -5689,12 +5900,12 @@
     }
     m.remaining_washes = current - 1;
     m.washes_remaining = m.remaining_washes;
-    saveCrmState(state);
+    if (!(await saveCrmState(state))) return;
     alert('✓ 1 visit redeemed for ' + m.customer_name + ' (Remaining: ' + m.remaining_washes + ')');
   };
   window.deductMemberWash = window.handleRedeemWash;
 
-  window.handleRenewMember = function(id) {
+  window.handleRenewMember = async function(id) {
     const m = (state.memberships || []).find(mem => String(mem.id) === String(id));
     if (!m) return;
     const linkedPlan = (state.membershipPlans || []).find(p => String(p.id) === String(m.plan_id) || p.name === m.plan_name);
@@ -5707,19 +5918,19 @@
     m.washes_total = newVisits;
     m.status = 'ACTIVE';
     m.date = new Date().toISOString().slice(0, 10);
-    saveCrmState(state);
+    if (!(await saveCrmState(state))) return;
     alert(`✓ Membership renewed for ${m.customer_name} with ${newVisits} visits!`);
   };
 
-  window.deleteEnrolledMember = function(id) {
+  window.deleteEnrolledMember = async function(id) {
     const m = (state.memberships || []).find(mem => String(mem.id) === String(id));
     if (!m) return;
     if (!confirm(`Delete enrolled member "${m.customer_name}" (${m.member_no})?`)) return;
     state.memberships = (state.memberships || []).filter(mem => String(mem.id) !== String(id));
-    saveCrmState(state);
+    if (!(await saveCrmState(state))) return;
   };
 
-  window.handleManualEnrollMember = function(e) {
+  window.handleManualEnrollMember = async function(e) {
     e.preventDefault();
     const fd = new FormData(e.target);
     const planId = fd.get('plan_id');
@@ -5728,7 +5939,8 @@
       alert('Please create and select a custom membership plan first.');
       return;
     }
-    const newPass = 'TDC-VIP-' + Math.floor(1000 + Math.random() * 9000);
+    const newPass = await CrmStore.nextNumber('membership', CrmActions.keyFor(e));
+    if (!newPass) return;
     const visits = Math.max(0, parseInt(fd.get('remaining_washes') || String(selectedPlan.washes_included || 0), 10) || 0);
     const price = Math.max(0, Math.round(Number(fd.get('price') || selectedPlan.price || 0)));
     const cycle = fd.get('billing_cycle') || selectedPlan.billing_cycle || 'Monthly';
@@ -5752,7 +5964,7 @@
       status: "ACTIVE",
       date: new Date().toISOString().slice(0, 10)
     });
-    saveCrmState(state);
+    if (!(await saveCrmState(state))) return;
     closeModal('modalEnrollMember');
     e.target.reset();
     alert('🎉 Member Enrolled in "' + selectedPlan.name + '"! Pass Code: ' + newPass);
@@ -6238,17 +6450,9 @@
     const count = pendingImportLeads.length;
 
     state.leads = [...pendingImportLeads, ...state.leads];
-    saveCrmState(state);
-
-    try {
-      await fetch('/api/leads/bulk', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ leads: pendingImportLeads })
-      });
-    } catch(err) {
-      console.warn('[Server sync notice]:', err.message);
-    }
+    const importSaved = await saveCrmState(state);
+    if (btn) { btn.disabled = false; }
+    if (!importSaved) return;
 
     clearImportPreview();
     closeModal('modalImportLeads');
@@ -6306,101 +6510,9 @@
     }
   });
 
-  // Real-time API Sync with Website (Leads & Appointments)
+  // Manual "Sync" button: fetch the latest changes from the studio database.
   async function syncServerData(manual = false) {
-    let newItemsFound = false;
-    try {
-      const res = await fetch('/api/leads');
-      if (res.ok) {
-        const body = await res.json();
-        const incoming = (body && body.data) ? body.data : (Array.isArray(body) ? body : []);
-        if (incoming.length) {
-          incoming.forEach(serverLead => {
-            const srvId = serverLead.id || serverLead.ref || ('LEAD-' + Date.now());
-            const srvRef = serverLead.ref || serverLead.lead_no || ('LEAD-' + srvId);
-            const exists = state.leads.some(l =>
-              String(l.id) === String(srvId) ||
-              (l.ref && srvRef && String(l.ref) === String(srvRef)) ||
-              (l.phone && serverLead.phone && normalizePhone10(l.phone) === normalizePhone10(serverLead.phone) && l.created_at === serverLead.created_at)
-            );
-            if (!exists) {
-              state.leads.unshift({
-                id: srvId,
-                ref: srvRef,
-                customer_name: serverLead.customer_name || serverLead.name || 'Website Client',
-                name: serverLead.name || serverLead.customer_name || 'Website Client',
-                phone: serverLead.phone || '',
-                email: serverLead.email || '',
-                vehicle_model: serverLead.vehicle_model || serverLead.vehicle_type || 'Vehicle',
-                vehicle_reg: serverLead.vehicle_reg || 'N/A',
-                service_name: serverLead.service_name || serverLead.service || 'Studio Consultation',
-                quote_total: hasExplicitQuoteValue(serverLead.quote_total) && Number(serverLead.quote_total) > 0 && Number(serverLead.quote_total) !== 35000 ? Number(serverLead.quote_total) : '',
-                manual_quote_set: hasExplicitQuoteValue(serverLead.quote_total) && Number(serverLead.quote_total) > 0 && Number(serverLead.quote_total) !== 35000,
-                source: (serverLead.source || 'WEBSITE').toUpperCase(),
-                stage: serverLead.stage || 'NEW',
-                created_at: serverLead.created_at || new Date().toISOString().slice(0, 16).replace('T', ' ')
-              });
-              newItemsFound = true;
-            }
-          });
-        }
-      }
-    } catch (e) {
-      // Backend offline or running purely static
-    }
-
-    try {
-      const res = await fetch('/api/appointments');
-      if (res.ok) {
-        const body = await res.json();
-        const incomingApts = (body && body.data) ? body.data : (Array.isArray(body) ? body : []);
-        if (incomingApts.length) {
-          incomingApts.forEach(apt => {
-            const aptRef = apt.ref || ('DRC-' + (apt.id || Date.now()));
-            const aptId = apt.id || aptRef;
-            const aptPhone = apt.customer_phone || apt.phone || (apt.customer && apt.customer.phone) || '';
-            const aptService = apt.service_name || (apt.service && apt.service.name) || 'Detailing Service';
-            const aptVehicle = apt.vehicle_model
-              ? `${apt.vehicle_brand || ''} ${apt.vehicle_model}`.trim()
-              : ((apt.vehicle && `${apt.vehicle.brand || ''} ${apt.vehicle.model || ''}`.trim()) || 'Car/SUV');
-            const aptLead = {
-              id: aptId,
-              ref: aptRef,
-              customer_name: apt.customer_name || (apt.customer && apt.customer.name) || 'Studio Client',
-              phone: aptPhone,
-              email: apt.email || (apt.customer && apt.customer.email) || '',
-              vehicle_model: aptVehicle,
-              vehicle_reg: apt.vehicle_reg || apt.vehicle_registration || (apt.vehicle && apt.vehicle.registration) || 'N/A',
-              service_name: aptService,
-              quote_total: '',
-              manual_quote_set: false,
-              source: 'ONLINE_BOOKING',
-              stage: 'NEW',
-              created_at: apt.created_at || ((apt.date || apt.appointment_date || '') + ' ' + (apt.time || apt.slot_time || '')).trim()
-            };
-            const exists = state.leads.some(l =>
-              String(l.id) === String(aptLead.id) ||
-              (l.ref && aptRef && String(l.ref) === String(aptRef)) ||
-              (l.phone && aptLead.phone && normalizePhone10(l.phone) === normalizePhone10(aptLead.phone) && l.service_name === aptLead.service_name)
-            );
-            if (!exists) {
-              state.leads.unshift(aptLead);
-              newItemsFound = true;
-            }
-          });
-        }
-      }
-    } catch (e) {}
-
-    if (newItemsFound) {
-      saveCrmState(state);
-    } else {
-      renderAllCrmTables();
-    }
-
-    if (manual) {
-      alert('✓ Studio CRM synchronized with website leads & appointments database.');
-    }
+    return CrmStore.pull(manual);
   }
 
   window.syncServerData = syncServerData;
@@ -6668,8 +6780,267 @@
     const navLink = document.querySelector(`a.crm-nav-link[href="#${initialTab}"]`);
     switchCrmTab(initialTab, navLink);
   })();
-  syncServerData();
-  setInterval(syncServerData, 15000);
+
+  // =========================================================================
+  // DEVICE DATA RECOVERY — one-time upload of the old browser-only records.
+  // =========================================================================
+  const CrmRecovery = (function () {
+    const LEGACY_KEYS = ['tdc_crm_master_state', 'tdc_crm_leads', 'tdc_crm_memberships'];
+    const COLLS = ['leads', 'jobCards', 'inventory', 'membershipPlans', 'memberships', 'invoices', 'customers', 'warranties', 'expenses', 'staff', 'salaryPayouts', 'campaigns'];
+    const LABELS = { leads: 'Leads', jobCards: 'Job cards', inventory: 'Inventory', membershipPlans: 'Membership plans', memberships: 'Memberships', invoices: 'Invoices', customers: 'Customers', warranties: 'Warranties', expenses: 'Expenses', staff: 'Staff', salaryPayouts: 'Salary payouts', campaigns: 'Campaigns' };
+    let verifiedUpload = null;
+
+    const esc = (v) => String(v === undefined || v === null ? '' : v).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const isPrivileged = () => { const me = CrmStore.me; return !!me && (me.is_owner || me.role === 'Master Administrator' || me.role === 'Studio Manager'); };
+
+    function readLegacy() {
+      const snap = {};
+      let total = 0;
+      const counts = {};
+      LEGACY_KEYS.forEach((k) => { try { const v = localStorage.getItem(k); if (v !== null) snap[k] = v; } catch (e) {} });
+      try {
+        const master = snap.tdc_crm_master_state ? JSON.parse(snap.tdc_crm_master_state) : {};
+        COLLS.forEach((c) => { const n = Array.isArray(master[c]) ? master[c].length : 0; if (n) { counts[c] = n; total += n; } });
+      } catch (e) {}
+      ['tdc_crm_leads', 'tdc_crm_memberships'].forEach((k) => {
+        try { const arr = snap[k] ? JSON.parse(snap[k]) : []; if (Array.isArray(arr) && arr.length) { const c = k === 'tdc_crm_leads' ? 'leads' : 'memberships'; counts[c] = (counts[c] || 0) + arr.length; total += arr.length; } } catch (e) {}
+      });
+      return { snap, counts, total, keys: Object.keys(snap) };
+    }
+
+    // Must match contentSha256() in api/src/crm/recovery.service.js.
+    async function contentHash(snap) {
+      return sha256Hex(JSON.stringify(snap));
+    }
+
+    // Which server upload (if any) holds exactly this device's current data,
+    // and is its reconciliation finished?
+    async function deviceUploadStatus() {
+      const legacy = readLegacy();
+      if (!legacy.keys.length) return { state: 'NO_DATA' };
+      const hash = await contentHash(legacy.snap);
+      const uploads = await CrmStore.api('GET', '/recovery/uploads');
+      const match = uploads.find((u) => u.content_sha256 === hash);
+      if (!match) return { state: 'NOT_UPLOADED', hash };
+      const pending = (match.summary && match.summary.pending) || 0;
+      return { state: pending ? 'PENDING' : 'RECONCILED', upload: match, pending, hash };
+    }
+
+    async function sha256Hex(text) {
+      const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+      return Array.from(new Uint8Array(buf)).map((b) => b.toString(16).padStart(2, '0')).join('');
+    }
+
+    function banner(html) {
+      const el = document.getElementById('crmDeviceDataBanner');
+      if (!el) return;
+      el.innerHTML = html || '';
+      el.style.display = html ? 'block' : 'none';
+    }
+
+    function checkDevice() {
+      const nav = document.getElementById('navRecoveryLink');
+      if (nav) nav.style.display = isPrivileged() ? '' : 'none';
+      if (isPrivileged()) refreshPendingBadge();
+      const legacy = readLegacy();
+      if (!legacy.keys.length) { banner(''); return; }
+      const list = Object.keys(legacy.counts).map((c) => `${LABELS[c] || c}: <strong>${legacy.counts[c]}</strong>`).join(' · ') || 'no business records (empty copy)';
+      if (!isPrivileged()) {
+        banner(`<strong>⚠️ This device still holds CRM data from the old browser-only system</strong> (${list}).<br>Ask the studio owner or a manager to sign in on <em>this</em> device and upload it for recovery. Do not clear this browser's data until then.`);
+        return;
+      }
+      banner(`<strong>⚠️ This device still holds CRM data saved only in this browser by the old system</strong><br>${list}<br>
+        <span style="font-size:12px;">It is not yet in the studio database. Upload it once so it can be reviewed and recovered. Nothing on the server is overwritten.</span>
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+          <button type="button" class="crm-primary-btn" onclick="CrmRecovery.upload()" style="height:34px; padding:0 14px; font-size:12.5px;">⬆️ Upload this device's data for recovery</button>
+          <button type="button" onclick="CrmRecovery.downloadBackup()" style="height:34px; padding:0 14px; font-size:12.5px; background:#fff; border:1px solid #D97706; color:#92400E; border-radius:8px; cursor:pointer; font-weight:600;">⬇️ Download backup file</button>
+          <button type="button" onclick="CrmRecovery.removeLocalCopy()" style="height:34px; padding:0 14px; font-size:12.5px; background:#fff; border:1px solid #CBD5E1; color:#334155; border-radius:8px; cursor:pointer; font-weight:600;">Remove old copy (only after reconciliation)</button>
+        </div>
+        <div id="crmDeviceUploadStatus" style="font-size:12px; margin-top:8px;"></div>`);
+      deviceUploadStatus().then((st) => {
+        const el = document.getElementById('crmDeviceUploadStatus');
+        if (!el) return;
+        if (st.state === 'NOT_UPLOADED') el.innerHTML = 'Status: <strong>not uploaded yet</strong> (or changed since the last upload).';
+        else if (st.state === 'PENDING') el.innerHTML = `Status: uploaded as <strong>#${st.upload.id}</strong> · <strong>${st.pending}</strong> record(s) still need a decision in Data Recovery. Keep this browser's data until then.`;
+        else if (st.state === 'RECONCILED') el.innerHTML = `Status: uploaded as <strong>#${st.upload.id}</strong> and <strong>fully reconciled</strong>. The old copy may now be removed.`;
+      }).catch(() => {});
+    }
+
+    function downloadBackup() {
+      const legacy = readLegacy();
+      const blob = new Blob([JSON.stringify({ exported_at: new Date().toISOString(), device: navigator.userAgent, storage: legacy.snap }, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'tdc-crm-device-backup-' + new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-') + '.json';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+    }
+
+    async function upload() {
+      const legacy = readLegacy();
+      if (!legacy.keys.length) return alert('No old browser data found on this device.');
+      const label = prompt('Name this device (e.g. "Front desk laptop", "Owner iPhone"):', '') || '';
+      const raw = JSON.stringify({ captured_at: new Date().toISOString(), device_label: label, user_agent: navigator.userAgent, ...legacy.snap });
+      banner('<strong>⏳ Uploading this device\'s data…</strong>');
+      try {
+        const localHash = await sha256Hex(raw);
+        const res = await CrmStore.api('POST', '/recovery/upload', { raw, device_label: label.slice(0, 120) });
+        if (res.sha256 !== localHash) throw new Error('Integrity check failed (hash mismatch). The local data was kept. Please try again.');
+        verifiedUpload = { id: res.upload_id, sha256: res.sha256 };
+        const sm = res.summary || {};
+        banner(`<strong>✅ Upload verified</strong> (upload #${res.upload_id}, SHA-256 ${res.sha256.slice(0, 12)}…${res.duplicate_upload ? ', already uploaded earlier' : ''}).<br>
+          New: <strong>${sm.NEW || 0}</strong> · Already on server: <strong>${sm.IDENTICAL || 0}</strong> · Conflicts: <strong>${sm.CONFLICT || 0}</strong> · Possible duplicates: <strong>${sm.DUPLICATE || 0}</strong>
+          <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+            <button type="button" class="crm-primary-btn" onclick="switchCrmTab('recovery', document.getElementById('navRecoveryLink'))" style="height:34px; padding:0 14px; font-size:12.5px;">Review &amp; reconcile</button>
+            <button type="button" onclick="CrmRecovery.removeLocalCopy()" style="height:34px; padding:0 14px; font-size:12.5px; background:#fff; border:1px solid #CBD5E1; color:#334155; border-radius:8px; cursor:pointer; font-weight:600;">Remove old copy (only after reconciliation)</button>
+          </div>`);
+        refreshPendingBadge();
+        renderPanel();
+      } catch (err) {
+        banner('');
+        checkDevice();
+        alert('⚠️ Upload failed — nothing was removed from this device.\n\n' + err.message);
+      }
+    }
+
+    async function removeLocalCopy() {
+      let st;
+      try { st = await deviceUploadStatus(); } catch (err) {
+        return alert('⚠️ Could not confirm the upload with the server, so nothing was removed.\n\n' + err.message);
+      }
+      if (st.state === 'NO_DATA') { banner(''); return; }
+      if (st.state === 'NOT_UPLOADED') {
+        return alert('Nothing was removed.\n\nThis browser\'s current data is not on the server (never uploaded, or it changed after the upload). Upload it first.');
+      }
+      if (st.state === 'PENDING') {
+        return alert('Nothing was removed.\n\nUpload #' + st.upload.id + ' still has ' + st.pending + ' record(s) waiting for a decision in Data Recovery. Finish the reconciliation first.');
+      }
+      if (!confirm('Upload #' + st.upload.id + ' matches this browser\'s data exactly (SHA-256 ' + st.hash.slice(0, 12) + '…) and every record has been reconciled.\n\nRemove the old copy from this browser now?')) return;
+      LEGACY_KEYS.forEach((k) => { try { localStorage.removeItem(k); } catch (e) {} });
+      verifiedUpload = null;
+      banner('');
+      alert('✓ Old browser copy removed. This device now works only with the studio database.');
+    }
+
+    async function refreshPendingBadge() {
+      try {
+        const uploads = await CrmStore.api('GET', '/recovery/uploads');
+        const pending = uploads.reduce((n, u) => n + ((u.summary && u.summary.pending) || 0), 0);
+        const b = document.getElementById('badgeRecoveryPending');
+        if (b) { b.textContent = pending; b.style.display = pending ? '' : 'none'; }
+        return uploads;
+      } catch (e) { return []; }
+    }
+
+    function summarize(rec, coll) {
+      if (!rec) return '<em style="color:#94A3B8;">—</em>';
+      const pick = { leads: ['customer_name', 'phone', 'service_name', 'stage'], customers: ['name', 'phone', 'total_spend'], jobCards: ['customer_name', 'vehicle_reg', 'service_name', 'total_amount', 'payment_status'],
+        invoices: ['id', 'customer_name', 'amount', 'status', 'date'], inventory: ['sku', 'name', 'stock', 'price'], memberships: ['member_no', 'customer_name', 'plan_name', 'status'],
+        warranties: ['cert_no', 'customer_name', 'vehicle_reg'], expenses: ['title', 'amount', 'date'], staff: ['name', 'role'], salaryPayouts: ['staff_name', 'month', 'net_salary'], membershipPlans: ['name', 'price'] }[coll] || ['name', 'id'];
+      return pick.filter((k) => rec[k] !== undefined && rec[k] !== '').map((k) => `<span style="color:#64748B;">${esc(k)}:</span> ${esc(typeof rec[k] === 'object' ? JSON.stringify(rec[k]) : rec[k])}`).join('<br>');
+    }
+
+    const ACTIONS = {
+      NEW: [['import', 'Import'], ['discard', 'Discard']],
+      CONFLICT: [['keep_server', 'Keep server'], ['import_copy', 'Import as copy'], ['replace_server', 'Replace server (owner)']],
+      DUPLICATE: [['keep_server', 'Keep server'], ['import', 'Import anyway'], ['import_copy', 'Import as copy'], ['discard', 'Discard']]
+    };
+    const TONE = { NEW: '#047857', CONFLICT: '#B91C1C', DUPLICATE: '#B45309', IDENTICAL: '#475569' };
+
+    async function renderPanel(uploadId) {
+      const panel = document.getElementById('recoveryPanel');
+      if (!panel || !isPrivileged()) return;
+      panel.innerHTML = '<div style="color:#64748B; font-size:13px;">Loading…</div>';
+      try {
+        const uploads = await refreshPendingBadge();
+        if (!uploads.length) {
+          panel.innerHTML = '<div style="background:#fff; border:1px solid #E5E7EB; border-radius:10px; padding:20px; font-size:13px; color:#475569;">No device uploads yet. Sign in on each laptop / phone used with the old CRM — a yellow banner appears there if it holds old data.</div>';
+          return;
+        }
+        const current = uploadId || (uploads.find((u) => u.summary.pending > 0) || uploads[0]).id;
+        const items = await CrmStore.api('GET', '/recovery/uploads/' + current + '/items');
+        const up = uploads.find((u) => u.id === current);
+        const pendingNew = items.filter((i) => i.status === 'PENDING' && i.classification === 'NEW').length;
+        panel.innerHTML = `
+          <div style="background:#fff; border:1px solid #E5E7EB; border-radius:10px; padding:14px 16px; display:flex; gap:12px; flex-wrap:wrap; align-items:center;">
+            <label style="font-size:12.5px; font-weight:600; color:#334155;">Upload
+              <select onchange="CrmRecovery.renderPanel(Number(this.value))" class="crm-input" style="height:34px; margin-left:6px;">
+                ${uploads.map((u) => `<option value="${u.id}" ${u.id === current ? 'selected' : ''}>#${u.id} · ${esc(u.device_label || 'Unnamed device')} · ${esc(String(u.created_at).slice(0, 16))} · ${u.summary.pending} pending</option>`).join('')}
+              </select>
+            </label>
+            <span style="font-size:12px; color:#64748B;">By ${esc(up.uploaded_by || '—')} · SHA-256 ${esc(up.sha256.slice(0, 16))}… · Status: <strong>${esc(up.status)}</strong></span>
+            <span style="flex:1;"></span>
+            ${pendingNew ? `<button type="button" class="crm-primary-btn" onclick="CrmRecovery.importAllNew(${current})" style="height:34px; padding:0 14px; font-size:12.5px;">Import all ${pendingNew} new records</button>` : ''}
+          </div>
+          <div style="background:#fff; border:1px solid #E5E7EB; border-radius:10px; overflow:auto;">
+            <table style="width:100%; border-collapse:collapse; font-size:12.5px;">
+              <thead><tr style="background:#F8FAFC; text-align:left; color:#475569;">
+                <th style="padding:10px;">Type</th><th style="padding:10px;">Record</th><th style="padding:10px;">On this device</th><th style="padding:10px;">On the server</th><th style="padding:10px;">Decision</th></tr></thead>
+              <tbody>
+                ${items.map((it) => `<tr style="border-top:1px solid #F1F5F9; vertical-align:top;">
+                  <td style="padding:10px; white-space:nowrap;"><span style="font-weight:700; color:${TONE[it.classification]};">${it.classification}</span><br><span style="color:#64748B;">${esc(LABELS[it.collection] || it.collection)}</span></td>
+                  <td style="padding:10px; font-family:monospace;">${esc(it.record_id)}${it.reason ? `<div style="font-family:inherit; color:#92400E; margin-top:4px; max-width:220px; white-space:normal;">${esc(it.reason)}</div>` : ''}</td>
+                  <td style="padding:10px;">${summarize(it.device_data, it.collection)}</td>
+                  <td style="padding:10px;">${summarize(it.server_data, it.collection)}</td>
+                  <td style="padding:10px; white-space:nowrap;">${it.status === 'RESOLVED' ? `<span style="color:#047857; font-weight:600;">✓ ${esc(it.resolution)}</span>` :
+                    (ACTIONS[it.classification] || []).map(([a, l]) => `<button type="button" onclick="CrmRecovery.resolve(${it.id}, '${a}', ${current})" style="margin:0 4px 4px 0; padding:4px 9px; font-size:11.5px; border-radius:6px; border:1px solid #CBD5E1; background:${a === 'replace_server' ? '#FEF2F2' : '#fff'}; cursor:pointer;">${l}</button>`).join('')}</td>
+                </tr>`).join('')}
+              </tbody>
+            </table>
+          </div>`;
+      } catch (err) {
+        panel.innerHTML = `<div style="color:#B91C1C; font-size:13px;">⚠️ ${esc(err.message)}</div>`;
+      }
+    }
+
+    async function resolve(itemId, action, uploadId) {
+      if (action === 'replace_server' && !confirm('Replace the server record with this device\'s version?\n\nThe current server version is kept in the audit log.')) return;
+      try {
+        await CrmStore.api('POST', '/recovery/items/' + itemId + '/resolve', { action });
+        await CrmStore.pull(false);
+        renderPanel(uploadId);
+      } catch (err) {
+        alert('⚠️ Not applied.\n\n' + err.message);
+      }
+    }
+
+    async function importAllNew(uploadId) {
+      if (!confirm('Import every NEW record of this upload? (NEW records do not exist on the server, so nothing is overwritten.)')) return;
+      try {
+        const r = await CrmStore.api('POST', '/recovery/uploads/' + uploadId + '/import-new', {});
+        await CrmStore.pull(false);
+        renderPanel(uploadId);
+        alert(`✓ Imported ${r.imported} records.` + (r.failed && r.failed.length ? `\n\n${r.failed.length} could not be imported automatically and stay pending for review:\n` + r.failed.map((f) => `• ${f.collection} ${f.record_id}: ${f.error}`).join('\n') : ''));
+      } catch (err) {
+        alert('⚠️ Import failed — nothing was imported.\n\n' + err.message);
+      }
+    }
+
+    return { checkDevice, upload, downloadBackup, removeLocalCopy, renderPanel, resolve, importAllNew, deviceUploadStatus };
+  })();
+  window.CrmRecovery = CrmRecovery;
+
+  // Load the recovery panel whenever its tab is opened.
+  (function () {
+    const original = window.switchCrmTab;
+    window.switchCrmTab = function (tabId, linkEl) {
+      original(tabId, linkEl);
+      if (tabId === 'recovery') CrmRecovery.renderPanel();
+    };
+  })();
+
+  // One user action = one business transaction (see CrmActions).
+  [
+    'handleCreateInvoice', 'markInvoicePaid', 'markJobPaid',
+    'handleCreateJobCard', 'convertLeadToJobCard', 'handleUpdateJobCard',
+    'handleManualEnrollMember', 'handleRenewMember', 'handleRedeemWash',
+    'handleAddWarranty', 'handleStockInInventory', 'handleAddInventoryProduct',
+    'handleAddSalaryPayout', 'handleAddExpense', 'handleSaveEmployee',
+    'handleManualAddCustomer', 'handleManualAddLead', 'handleSaveMembershipPlan',
+    'handleCreateUserAccess'
+  ].forEach((name) => CrmActions.guard(name));
+
+  // Polling starts after sign-in (CrmStore.startPolling).
   </script>
 </body>
 </html>

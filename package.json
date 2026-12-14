@@ -3,12 +3,24 @@
   "version": "2.0.0",
   "description": "THE TDC — Luxury Automotive Detailing Studio in Jammu",
   "main": "index.js",
+  "engines": {
+    "node": ">=20"
+  },
   "type": "module",
   "scripts": {
     "build": "node scripts/build.js",
-    "start": "node index.js"
+    "start": "node index.js",
+    "migrate": "node api/scripts/migrate.js up",
+    "migrate:status": "node api/scripts/migrate.js status",
+    "migrate:down": "node api/scripts/migrate.js down",
+    "crm:create-owner": "node api/scripts/create-owner.js",
+    "crm:import-legacy": "node api/scripts/import-legacy-json.js",
+    "test": "node --test --test-concurrency=1 tests/*.test.js",
+    "crm:set-password": "node api/scripts/set-password.js",
+    "crm:revoke-sessions": "node api/scripts/revoke-sessions.js"
   },
   "dependencies": {
+    "bcryptjs": "^3.0.3",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
     "express": "^4.19.2",

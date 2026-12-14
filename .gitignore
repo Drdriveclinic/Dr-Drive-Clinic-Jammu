@@ -20,3 +20,7 @@ Thumbs.db
 scratch/
 api/logs/
 
+
+# Local environment files (secrets)
+.env
+api/.env

@@ -1,0 +1,12 @@
+DROP TABLE IF EXISTS crm_campaigns;
+DROP TABLE IF EXISTS crm_salary_payouts;
+DROP TABLE IF EXISTS crm_staff;
+DROP TABLE IF EXISTS crm_expenses;
+DROP TABLE IF EXISTS crm_warranties;
+DROP TABLE IF EXISTS crm_memberships;
+DROP TABLE IF EXISTS crm_membership_plans;
+DROP TABLE IF EXISTS crm_inventory_items;
+DROP TABLE IF EXISTS crm_invoices;
+DROP TABLE IF EXISTS crm_job_cards;
+DROP TABLE IF EXISTS crm_customers;
+DROP TABLE IF EXISTS crm_leads;

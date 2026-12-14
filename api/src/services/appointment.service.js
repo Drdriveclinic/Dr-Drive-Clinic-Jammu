@@ -1,56 +1,28 @@
-import fs from 'fs';
-import path from 'path';
-import { fileURLToPath } from 'url';
+import crypto from 'crypto';
 import db from '../db.js';
+import { env } from '../config/env.js';
 import { notify } from './notify.service.js';
+import { insertLeadInTx, nowLabel } from '../crm/website.service.js';
+import { normalizePhone } from '../crm/collections.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const DATA_DIR = path.resolve(__dirname, '../../data');
-const APPT_FILE = path.join(DATA_DIR, 'appointments.json');
+const CAPACITY_PER_SLOT = 2;
+const DUPLICATE_WINDOW_MIN = 30;
 
-function getFileAppointments() {
-  try {
-    if (fs.existsSync(APPT_FILE)) {
-      return JSON.parse(fs.readFileSync(APPT_FILE, 'utf8'));
-    }
-  } catch (e) {}
-  return [];
+function slugToName(slug) {
+  return String(slug || 'studio-detailing').replace(/-/g, ' ').toUpperCase();
 }
 
-const LEADS_FILE = path.join(DATA_DIR, 'leads.json');
-
-function saveFileLeadFromBooking(lead) {
-  try {
-    if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
-    let list = [];
-    if (fs.existsSync(LEADS_FILE)) {
-      list = JSON.parse(fs.readFileSync(LEADS_FILE, 'utf8'));
-    }
-    if (!list.some(l => l.ref === lead.ref)) {
-      list.unshift(lead);
-      fs.writeFileSync(LEADS_FILE, JSON.stringify(list, null, 2), 'utf8');
-    }
-  } catch (e) {
-    console.error('[Save Lead From Booking Error]:', e.message);
-  }
-}
-
-function saveFileAppointment(appt) {
-  try {
-    if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
-    const list = getFileAppointments();
-    list.unshift(appt);
-    fs.writeFileSync(APPT_FILE, JSON.stringify(list, null, 2), 'utf8');
-  } catch (e) {}
-}
-
+/**
+ * Website booking → appointments row + CRM lead, in ONE transaction.
+ * If the database is unavailable the booking fails with 503 (the studio is
+ * still e-mailed as a safety net) — success is only reported after commit.
+ */
 export async function bookAppointment(payload) {
   const {
     service_slug,
     date = new Date().toISOString().slice(0, 10),
     time = '10:00',
-    vehicle,
+    vehicle = {},
     customer,
     is_recurring = false,
     recurring_weeks = null,
@@ -58,242 +30,136 @@ export async function bookAppointment(payload) {
     source = 'booking_flow'
   } = payload;
 
-  // Generate unique Reference: DRC-XXXXX (e.g., DRC-48291)
-  const randomNum = Math.floor(10000 + Math.random() * 90000);
-  const ref = `DRC-${randomNum}`;
+  const cleanTime = time && time.length === 5 ? `${time}:00` : time || '10:00:00';
+  const studioId = env.DEFAULT_STUDIO_ID;
 
-  const cleanTime = (time && time.length === 5) ? `${time}:00` : (time || '10:00:00');
+  let result;
+  try {
+    result = await db.withTransaction(async (conn) => {
+      // Serialise bookings per studio on one known row (the studio's change
+      // counter, which the lead insert below needs anyway). Locking an empty
+      // slot range alone takes InnoDB gap locks that deadlock under concurrency.
+      // This must be the FIRST statement: MariaDB 11.8 snapshot isolation
+      // rejects locking a row that changed after the transaction's first read.
+      await conn.execute("SELECT value FROM crm_counters WHERE studio_id = ? AND name = 'change_seq' FOR UPDATE", [studioId]);
+      const [svc] = await conn.execute('SELECT name FROM services WHERE slug = ? AND is_active = 1', [service_slug]);
+      const serviceName = svc.length ? svc[0].name : slugToName(service_slug);
 
-  const apptRecord = {
-    ref,
-    date,
-    time: cleanTime,
-    service_slug,
-    service_name: service_slug.replace(/-/g, ' ').toUpperCase(),
-    customer_name: customer.name,
-    customer_phone: customer.phone,
-    customer_email: customer.email || null,
-    vehicle_brand: vehicle?.brand || '',
-    vehicle_model: vehicle?.model || '',
-    vehicle_registration: vehicle?.registration || null,
-    notes,
+      const [slot] = await conn.execute(
+        `SELECT id, ref, service_slug, service_name, customer_name, customer_phone,
+                (created_at >= UTC_TIMESTAMP(3) - INTERVAL ${DUPLICATE_WINDOW_MIN} MINUTE) AS recent
+           FROM appointments WHERE studio_id = ? AND date = ? AND time = ? AND status <> 'CANCELLED' FOR UPDATE`,
+        [studioId, date, cleanTime]
+      );
+      // Same visitor submitting the same booking again (double click, retry,
+      // back button): return the existing booking instead of taking a second slot.
+      const phoneKey = normalizePhone(customer.phone);
+      const same = slot.find((a) => Number(a.recent) === 1 && a.service_slug === service_slug && phoneKey && normalizePhone(a.customer_phone) === phoneKey);
+      if (same) {
+        return {
+          ref: same.ref, date, time: cleanTime, service_slug, service_name: same.service_name,
+          customer_name: same.customer_name, customer_phone: same.customer_phone, duplicate: true
+        };
+      }
+      if (slot.length >= CAPACITY_PER_SLOT) {
+        const err = new Error(`Selected slot on ${date} at ${cleanTime.substring(0, 5)} is no longer available.`);
+        err.statusCode = 409;
+        err.code = 'SLOT_UNAVAILABLE';
+        throw err;
+      }
+
+      let ref;
+      for (let i = 0; i < 10; i++) {
+        const candidate = `DRC-${crypto.randomInt(10000, 100000)}`;
+        const [taken] = await conn.execute('SELECT 1 FROM appointments WHERE ref = ?', [candidate]);
+        if (!taken.length) {
+          ref = candidate;
+          break;
+        }
+      }
+      if (!ref) throw new Error('Could not allocate a booking reference');
+
+      const vehicleModel = `${vehicle.brand || ''} ${vehicle.model || ''}`.trim() || 'Vehicle';
+      await conn.execute(
+        `INSERT INTO appointments (studio_id, ref, lead_id, service_slug, service_name, customer_name, customer_phone, customer_email,
+                                   vehicle_type, vehicle_brand, vehicle_model, vehicle_registration, date, time, status,
+                                   is_recurring, recurring_weeks, notes, source)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'CONFIRMED', ?, ?, ?, ?)`,
+        [
+          studioId, ref, ref, service_slug, serviceName, customer.name, customer.phone, customer.email || null,
+          vehicle.type || 'car', vehicle.brand || null, vehicle.model || null, vehicle.registration || null,
+          date, cleanTime, is_recurring ? 1 : 0, recurring_weeks || null, notes || null, String(source).slice(0, 32)
+        ]
+      );
+
+      await insertLeadInTx(
+        conn,
+        {
+          id: ref,
+          ref,
+          name: customer.name,
+          customer_name: customer.name,
+          phone: customer.phone,
+          email: customer.email || '',
+          vehicle_type: vehicle.type || 'car',
+          vehicle_model: vehicleModel,
+          vehicle_reg: vehicle.registration || 'N/A',
+          service_slug,
+          service_name: serviceName,
+          preferred_date: date,
+          preferred_time: cleanTime.slice(0, 5),
+          source: 'ONLINE_BOOKING',
+          message: notes ? `${notes} (Online Booking ${date} ${cleanTime.slice(0, 5)})` : `Online booking for ${date} at ${cleanTime.slice(0, 5)}`,
+          notes: notes || '',
+          quote_total: '',
+          manual_quote_set: false,
+          stage: 'NEW',
+          created_at: nowLabel()
+        },
+        { studioId }
+      );
+
+      return { ref, date, time: cleanTime, service_slug, service_name: serviceName, customer_name: customer.name, customer_phone: customer.phone };
+    });
+  } catch (err) {
+    if (err.statusCode === 409) throw err;
+    console.error('[booking] database write failed:', err.message);
+    await notify({
+      type: 'booking',
+      ref: 'NOT SAVED IN CRM',
+      customer,
+      vehicle,
+      service: { name: slugToName(service_slug) },
+      message: notes,
+      source,
+      date,
+      time: cleanTime
+    }).catch(() => {});
+    const e = new Error('We could not confirm your booking right now. Please call or WhatsApp us on +91 70061 34729.');
+    e.statusCode = 503;
+    e.code = 'SAVE_FAILED';
+    throw e;
+  }
+
+  if (result.duplicate) return result; // already confirmed and notified the first time
+
+  notify({
+    type: 'booking',
+    ref: result.ref,
+    customer,
+    vehicle,
+    service: { name: result.service_name },
+    message: notes,
     source,
-    status: 'CONFIRMED',
-    created_at: new Date().toISOString()
-  };
+    date,
+    time: cleanTime
+  }).catch((e) => console.error('[booking] notification failed:', e.message));
 
-  saveFileAppointment(apptRecord);
-
-  // Automatically sync every online booking into Leads Pipeline
-  const leadRecord = {
-    id: randomNum,
-    ref,
-    name: customer.name,
-    customer_name: customer.name,
-    phone: customer.phone,
-    email: customer.email || null,
-    vehicle_type: vehicle?.type || 'car',
-    vehicle_model: `${vehicle?.brand || ''} ${vehicle?.model || ''}`.trim() || 'Vehicle',
-    vehicle_reg: vehicle?.registration || 'N/A',
-    service_slug,
-    service_name: service_slug.replace(/-/g, ' ').toUpperCase(),
-    source: 'ONLINE_BOOKING',
-    message: notes ? `${notes} (Online Booking Inquiry)` : `Direct online booking request for ${service_slug}`,
-    stage: 'BAY_SCHEDULED',
-    created_at: new Date().toISOString().replace('T', ' ').slice(0, 19)
-  };
-  saveFileLeadFromBooking(leadRecord);
-
-  const isDbReady = await db.checkConnection();
-
-  if (!isDbReady) {
-    // If running in development without live MySQL daemon, simulate successful booking response
-    console.log('[Dev Mode Booking]: Processed in-memory booking for', ref);
-    await notify({
-      type: 'booking',
-      ref,
-      customer,
-      vehicle,
-      service: { name: service_slug.replace(/-/g, ' ').toUpperCase() },
-      message: notes,
-      source,
-      date,
-      time: cleanTime
-    });
-
-    return {
-      ref,
-      date,
-      time: cleanTime,
-      service_slug,
-      service_name: service_slug.replace(/-/g, ' ').toUpperCase(),
-      customer_name: customer.name,
-      customer_phone: customer.phone
-    };
-  }
-
-  // Execute inside a MySQL Transaction with slot locking
-  return await db.withTransaction(async (connection) => {
-    // 1. Fetch Service
-    const [services] = await connection.execute(
-      'SELECT id, name, category FROM services WHERE slug = ? AND is_active = 1',
-      [service_slug]
-    );
-
-    if (services.length === 0) {
-      const err = new Error(`Service '${service_slug}' not found`);
-      err.statusCode = 404;
-      err.code = 'SERVICE_NOT_FOUND';
-      throw err;
-    }
-    const serviceRecord = services[0];
-
-    // 2. Lock and check slot capacity with FOR UPDATE
-    const [slotCheck] = await connection.execute(
-      "SELECT COUNT(*) as count FROM appointments WHERE date = ? AND time = ? AND status != 'cancelled' FOR UPDATE",
-      [date, cleanTime]
-    );
-
-    const currentBookings = slotCheck[0]?.count || 0;
-    const capacityPerSlot = 2;
-
-    if (currentBookings >= capacityPerSlot) {
-      const err = new Error(`Selected slot on ${date} at ${cleanTime.substring(0, 5)} is no longer available.`);
-      err.statusCode = 409;
-      err.code = 'SLOT_UNAVAILABLE';
-      throw err;
-    }
-
-    // 3. Upsert Customer by Phone
-    await connection.execute(
-      `INSERT INTO customers (name, phone, whatsapp, email)
-       VALUES (?, ?, ?, ?)
-       ON DUPLICATE KEY UPDATE name = VALUES(name), whatsapp = VALUES(whatsapp), email = VALUES(email)`,
-      [customer.name, customer.phone, customer.whatsapp || customer.phone, customer.email || null]
-    );
-
-    const [customerRows] = await connection.execute(
-      'SELECT id FROM customers WHERE phone = ?',
-      [customer.phone]
-    );
-    const customerId = customerRows[0].id;
-
-    // 4. Insert Vehicle
-    const [vehicleResult] = await connection.execute(
-      `INSERT INTO vehicles (customer_id, type, brand, model, year, registration, color)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      [
-        customerId,
-        vehicle.type || 'car',
-        vehicle.brand,
-        vehicle.model,
-        vehicle.year || null,
-        vehicle.registration || null,
-        vehicle.color || null
-      ]
-    );
-    const vehicleId = vehicleResult.insertId;
-
-    // 5. Insert Appointment
-    await connection.execute(
-      `INSERT INTO appointments (ref, customer_id, vehicle_id, service_id, date, time, status, is_recurring, recurring_weeks, notes, source)
-       VALUES (?, ?, ?, ?, ?, ?, 'new_lead', ?, ?, ?, ?)`,
-      [
-        ref,
-        customerId,
-        vehicleId,
-        serviceRecord.id,
-        date,
-        cleanTime,
-        is_recurring ? 1 : 0,
-        recurring_weeks || null,
-        notes || null,
-        source
-      ]
-    );
-
-    // 6. Insert Lead Record
-    await connection.execute(
-      `INSERT INTO leads (source, customer_json, service_id, message, status)
-       VALUES ('booking', ?, ?, ?, 'new')`,
-      [
-        JSON.stringify({ name: customer.name, phone: customer.phone, email: customer.email }),
-        serviceRecord.id,
-        `Online Booking ${ref} on ${date} at ${cleanTime}`
-      ]
-    );
-
-    // 7. Insert Follow-Up Reminder
-    await connection.execute(
-      `INSERT INTO reminders (customer_id, vehicle_id, service_id, type, due_date, status)
-       VALUES (?, ?, ?, 'follow_up', ?, 'pending')`,
-      [customerId, vehicleId, serviceRecord.id, date]
-    );
-
-    // 8. Trigger Email & CRM Notification
-    await notify({
-      type: 'booking',
-      ref,
-      customer,
-      vehicle,
-      service: serviceRecord,
-      message: notes,
-      source,
-      date,
-      time: cleanTime
-    });
-
-    return {
-      ref,
-      date,
-      time: cleanTime,
-      service_slug,
-      service_name: serviceRecord.name,
-      customer_name: customer.name,
-      customer_phone: customer.phone
-    };
-  });
+  return result;
 }
 
+/** Public (ICS download): returns only non-personal booking details. */
 export async function getAppointmentByRef(ref) {
-  const isDbReady = await db.checkConnection();
-  if (!isDbReady) {
-    return {
-      ref,
-      date: new Date().toISOString().split('T')[0],
-      time: '10:00:00',
-      service_name: 'PAINT PROTECTION FILM (PPF)',
-      customer_name: 'Studio Client'
-    };
-  }
-
-  const rows = await db.query(
-    `SELECT a.ref, a.date, a.time, a.status, s.name as service_name, c.name as customer_name, c.phone, c.email
-     FROM appointments a
-     LEFT JOIN services s ON a.service_id = s.id
-     LEFT JOIN customers c ON a.customer_id = c.id
-     WHERE a.ref = ?`,
-    [ref]
-  );
-
-  return rows.length > 0 ? rows[0] : null;
+  const rows = await db.query('SELECT ref, date, time, status, service_name FROM appointments WHERE ref = ? LIMIT 1', [ref]);
+  return rows.length ? rows[0] : null;
 }
-
-export async function getAllAppointments() {
-  const isDbReady = await db.checkConnection();
-  if (!isDbReady) {
-    return getFileAppointments();
-  }
-
-  const rows = await db.query(
-    `SELECT a.ref, a.date, a.time, a.status, a.source, s.name as service_name, c.name as customer_name, c.phone, c.email, v.brand as vehicle_brand, v.model as vehicle_model, v.registration as vehicle_registration
-     FROM appointments a
-     LEFT JOIN services s ON a.service_id = s.id
-     LEFT JOIN customers c ON a.customer_id = c.id
-     LEFT JOIN vehicles v ON a.vehicle_id = v.id
-     ORDER BY a.date DESC, a.time ASC`
-  );
-
-  return rows;
-}
-

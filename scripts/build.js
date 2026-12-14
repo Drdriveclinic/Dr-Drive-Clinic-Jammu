@@ -64,11 +64,15 @@ if (fs.existsSync(crmTemplateSrc)) {
   console.log('✓ Synced CRM workspace template to dist/crm/');
 }
 
-const crmServerSrc = path.join(ROOT_DIR, 'scripts', 'crm-standalone-server.js');
-if (fs.existsSync(crmServerSrc)) {
-  fs.copyFileSync(crmServerSrc, path.join(CRM_DIST_DIR, 'server.js'));
-  console.log('✓ Synced CRM standalone server to dist/crm/server.js');
-}
+// The old standalone CRM server (browser-storage era, unauthenticated endpoints)
+// is no longer shipped. Remove stale copies from previous builds.
+['server.js', 'package.json'].forEach(f => {
+  const stale = path.join(CRM_DIST_DIR, f);
+  if (fs.existsSync(stale)) {
+    fs.unlinkSync(stale);
+    console.log(`✓ Removed stale dist/crm/${f}`);
+  }
+});
 
 // Sync dist/contact and dist/memberships to dist/website/ if present
 ['contact/index.html', 'memberships/index.html'].forEach(relPath => {
@@ -79,16 +83,6 @@ if (fs.existsSync(crmServerSrc)) {
   }
 });
 
-// 4. Ensure api data directory exists
-const apiDataDir = path.join(ROOT_DIR, 'api', 'data');
-if (!fs.existsSync(apiDataDir)) {
-  fs.mkdirSync(apiDataDir, { recursive: true });
-}
-['leads.json', 'appointments.json'].forEach(file => {
-  const filePath = path.join(apiDataDir, file);
-  if (!fs.existsSync(filePath)) {
-    fs.writeFileSync(filePath, '[]', 'utf8');
-  }
-});
+// CRM data lives in the database (see api/migrations); no JSON data files are created.
 
 console.log('✅ THE TDC Production Build Completed Successfully!');

@@ -2120,10 +2120,10 @@ if ($requestUri === '/crm/login') {
             header('Location: /crm');
             exit;
         } else {
-            // Studio master admin access authentication (Strict password: Thedriveclinic@2026)
+            // Legacy shared master-password login REMOVED (Stage 2.5). The CRM now uses individual server accounts.
             $validEmails = ['care@thedriveclinic.com', 'owner@thedriveclinic.com', 'admin@thedriveclinic.com', 'admin', 'care', 'owner'];
             $lowerEmail = strtolower($email);
-            if ((in_array($lowerEmail, $validEmails) || strpos($lowerEmail, 'thedriveclinic.com') !== false) && $pass === 'Thedriveclinic@2026') {
+            if ((in_array($lowerEmail, $validEmails) || strpos($lowerEmail, 'thedriveclinic.com') !== false) && false /* retired: no shared master password */) {
                 $_SESSION['crm_user'] = [
                     'id' => 1,
                     'name' => (strpos($lowerEmail, 'care') !== false ? 'Care Desk / Studio Admin' : 'The Drive Clinic Owner'),
