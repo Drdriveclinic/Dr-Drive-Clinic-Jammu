@@ -25,9 +25,11 @@ const envSchema = z.object({
   DB_NAME: z.string().default('drive_clinic'),
   DB_USER: z.string().default('root'),
   DB_PASS: z.string().default(''),
-  // Pool size and idle timeout (ms). Keep DB_IDLE_TIMEOUT_MS below the server's wait_timeout.
+  // Pool size, and how long (ms) the pool keeps an idle connection open.
+  // DB_IDLE_TIMEOUT_MS must stay well below the server's wait_timeout
+  // (Hostinger: 20 s); the default 10 s leaves a 10 s margin.
   DB_CONNECTION_LIMIT: z.string().default('5').transform((v) => Math.max(1, parseInt(v, 10) || 5)),
-  DB_IDLE_TIMEOUT_MS: z.string().default('60000').transform((v) => Math.max(1000, parseInt(v, 10) || 60000)),
+  DB_IDLE_TIMEOUT_MS: z.string().default('10000').transform((v) => Math.max(1000, parseInt(v, 10) || 10000)),
   CORS_ORIGIN: z.string().default('https://thedriveclinic.com'),
   SMTP_HOST: z.string().default('smtpout.secureserver.net'),
   SMTP_PORT: z.string().default('465').transform((v) => parseInt(v, 10)),

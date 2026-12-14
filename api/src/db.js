@@ -3,6 +3,20 @@ import { env } from './config/env.js';
 
 let pool = null;
 
+/*
+ * Idle connections vs. the server's wait_timeout (Hostinger: 20 s).
+ *
+ * 1. The pool closes its own idle connections after DB_IDLE_TIMEOUT_MS
+ *    (default 10 s), before the server would. mysql2 only runs that idle
+ *    clean-up when maxIdle < connectionLimit, so maxIdle is one less.
+ * 2. A connection that has been idle longer than VALIDATE_IDLE_MS is checked
+ *    with a ping before use; a dead one is discarded and another taken.
+ *    A ping runs no SQL, so retrying after a failed ping is always safe.
+ * TCP keep-alive does NOT reset wait_timeout (the server counts time between
+ * commands), so it only helps detect dropped network paths.
+ */
+const VALIDATE_IDLE_MS = Math.min(5000, Math.floor(env.DB_IDLE_TIMEOUT_MS / 2));
+
 try {
   pool = mysql.createPool({
     host: env.DB_HOST,
@@ -14,10 +28,11 @@ try {
     waitForConnections: true,
     // Shared hosting limits connections per database user; keep the pool small.
     connectionLimit: env.DB_CONNECTION_LIMIT,
-    maxIdle: env.DB_CONNECTION_LIMIT,
-    // Close idle connections before the server's wait_timeout does, so a query
-    // never lands on a connection the server has already dropped.
+    maxIdle: Math.max(0, env.DB_CONNECTION_LIMIT - 1),
     idleTimeout: env.DB_IDLE_TIMEOUT_MS,
+    // Close idle connections with a proper COM_QUIT instead of dropping the
+    // socket, so the server does not log them as aborted clients.
+    gracefulEnd: true,
     enableKeepAlive: true,
     keepAliveInitialDelay: 10000,
     queueLimit: 0,
@@ -38,18 +53,46 @@ export async function getPool() {
   return pool;
 }
 
-export async function query(sql, params = []) {
+/**
+ * Takes a live connection from the pool. Connections idle for longer than
+ * VALIDATE_IDLE_MS (or always, with `validate: true`) are pinged first; one
+ * the server has closed is destroyed and replaced.
+ */
+async function acquire({ validate = false } = {}) {
   if (!pool) {
     throw new Error('Database pool is not initialized');
   }
-  const [rows] = await pool.execute(sql, params);
-  return rows;
+  let lastErr = null;
+  for (let attempt = 0; attempt <= env.DB_CONNECTION_LIMIT; attempt++) {
+    const conn = await pool.getConnection();
+    const lastActive = conn.connection && conn.connection.lastActiveTime;
+    const idleMs = typeof lastActive === 'number' ? Date.now() - lastActive : Infinity;
+    if (!validate && idleMs < VALIDATE_IDLE_MS) return conn;
+    try {
+      await conn.ping();
+      return conn;
+    } catch (err) {
+      lastErr = err;
+      conn.destroy();
+    }
+  }
+  throw lastErr || new Error('No usable database connection');
+}
+
+export async function query(sql, params = []) {
+  const conn = await acquire();
+  try {
+    const [rows] = await conn.execute(sql, params);
+    return rows;
+  } finally {
+    conn.release();
+  }
 }
 
 export async function checkConnection() {
   if (!pool) return false;
   try {
-    const conn = await pool.getConnection();
+    const conn = await acquire({ validate: true });
     conn.release();
     return true;
   } catch (err) {
@@ -72,7 +115,7 @@ export async function withTransaction(callback, { retries = 3 } = {}) {
     throw new Error('Database pool is not initialized');
   }
   for (let attempt = 0; ; attempt++) {
-    const connection = await pool.getConnection();
+    const connection = await acquire();
     try {
       await connection.beginTransaction();
       const result = await callback(connection);
